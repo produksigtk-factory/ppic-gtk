@@ -789,7 +789,7 @@
         <div class="toolbar mrp-toolbar">
           <button type="button" class="pl-hz pl-hzbtn" id="pjHz" title="Klik untuk memilih bulan yang ditampilkan"></button>
           <label class="tb-search"><span class="sr">Cari material</span><input type="search" id="pjQ" placeholder="Cari kode atau nama material"></label>
-          <div class="pj-seg" id="pjCalc" role="group" aria-label="Mode hitung"><button type="button" data-calc="now" aria-pressed="true" title="Stok terkini hari ini − kebutuhan mulai besok (MO Plotting Harian + Plan bulan); sama dengan Formulir PR">Stok terkini</button><button type="button" data-calc="plan" aria-pressed="false">Mode Plan</button><button type="button" data-calc="mo" aria-pressed="false">Mode PC + CP</button></div>
+          <div class="pj-seg" id="pjCalc" role="group" aria-label="Mode hitung"><button type="button" data-calc="now" aria-pressed="true" title="Stok terkini hari ini − kebutuhan mulai besok (MO Plotting Harian + sisa Plan bulan aktif + Plan bulan berikutnya); sama dengan Formulir PR">Stok terkini</button><button type="button" data-calc="plan" aria-pressed="false">Mode Plan</button><button type="button" data-calc="mo" aria-pressed="false">Mode PC + CP</button></div>
           <label class="tb-field"><span class="sr">Tampilkan</span><select id="pjMode"><option value="short">Hanya yang akan kurang</option><option value="all">Semua material terpakai</option><option value="master">Semua material (master)</option></select></label>
           <label class="tb-field"><span class="sr">Kategori</span><select id="pjKat"><option value="">Semua kategori</option></select></label>
           <div class="tb-actions"><button class="btn-link" id="kurTpl">Format ADD/FOH/RS</button><label class="btn btn-ghost btn-sm kf-up" for="kurFile">Upload ADD/FOH/RS<input type="file" id="kurFile" accept=".xls,.xlsx" hidden></label><button class="btn btn-ghost btn-sm" id="pjExport">Unduh Excel</button></div>
@@ -1380,7 +1380,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=add3ca30"></script>
+<script src="app.js?v=a2323f5f"></script>
 <script src="csl.js?v=c699e490"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>
