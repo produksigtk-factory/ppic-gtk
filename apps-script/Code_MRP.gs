@@ -37,10 +37,13 @@ const MRP_CONFIG = {
   KURANG_SHEET: 'PENGURANGAN_MANUAL',
   SUBS_SHEET: 'MATERIAL_PENGGANTI',
   LT_SHEET: 'MATERIAL_LT',
+  CALC_SHEET: 'PENGATURAN_HITUNG',
 };
 
 // Judul kolom tiap tab + kolom yang harus berformat teks (supaya "01" / "2026-11" tidak diubah Google Sheet)
 const MRP_HEAD = {
+  // Tanggal hitung & bulan aktif untuk semua perhitungan kebutuhan (Formulir PR, Proyeksi Stok, Suggest). Kosong = otomatis.
+  PENGATURAN_HITUNG: { head: ['TANGGAL HITUNG', 'BULAN AKTIF', 'DIUBAH'], text: [1, 2, 3] },
   SKU_MRP: { head: ['KODE', 'NAMA', 'JENIS', 'BOM ID AKTIF', 'UKURAN BATCH (KG)', 'AKTIF', 'CATATAN', 'DIUBAH'], text: [1, 2, 3, 4, 5, 6, 7, 8] },
   RENCANA_PRODUKSI: { head: ['BULAN', 'WEEK', 'KODE', 'QTY KG', 'BOM ID', 'SUMBER', 'DIUBAH'], text: [1, 2, 3, 5, 6, 7] },
   // Plan satu bulan per SKU (kg; pcs untuk Banded/2in1/KIT). Hanya pembanding: hitungan kebutuhan tetap dari plan per week.
@@ -99,7 +102,7 @@ function doGet(e) {
       .map(r => [d_(r[0], tz, 'yyyy-MM-dd HH:mm'), s_(r[1]), s_(r[2])]).slice(-60).reverse();
 
     return json_({
-      ok: true, master, boms, details, weeks, skus, plan, planMon, stock, gantung, adj, inc, log, konf: readKonf_(ss, tz), cons: readCons_(ss, tz), incK: readIncK_(ss, tz), rakitan: readRakitan_(ss, tz), rakitanPakai: readPakai_(ss, tz), kurang: readKurang_(ss, tz), subs: readSubs_(ss, tz), lt: readLt_(ss, tz),
+      ok: true, master, boms, details, weeks, skus, plan, planMon, stock, gantung, adj, inc, log, konf: readKonf_(ss, tz), cons: readCons_(ss, tz), incK: readIncK_(ss, tz), rakitan: readRakitan_(ss, tz), rakitanPakai: readPakai_(ss, tz), kurang: readKurang_(ss, tz), subs: readSubs_(ss, tz), calc: readCalc_(ss, tz), lt: readLt_(ss, tz),
       databaseUrl: D.dbUrl, mrpUrl: ss.getUrl(), cached: !!D.cached,
       readAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'),
     });
@@ -200,6 +203,7 @@ function doPost(e) {
     else if (action === 'addInc') res = addInc_(ss, body, now);
     else if (action === 'saveSubs') res = saveSubs_(ss, body.rows || [], now);
     else if (action === 'saveLt') res = saveLt_(ss, body.rows || [], now);
+    else if (action === 'setCalc') res = setCalc_(ss, body, now);
     else if (action === 'delRow') res = delRow_(ss, body.kind, body.id, now);
     else return json_({ ok: false, error: 'Aksi tidak dikenal: ' + action });
     return json_(Object.assign({ ok: true, time: now }, res || {}));
@@ -332,6 +336,29 @@ function saveSubs_(ss, rows, now) {
 
 /* ---------- Material lead time panjang (tab MATERIAL_LT) ---------- */
 // [kode, lead time (bulan), catatan, aktif Y/N, diubah]
+/* ---------- Tanggal hitung & bulan aktif (satu baris; kosong = otomatis: hari ini & bulan dari besok) ---------- */
+function readCalc_(ss, tz) {
+  const r = rows_(ss.getSheetByName(MRP_CONFIG.CALC_SHEET), 3)[0];
+  return r ? [d_(r[0], tz, 'yyyy-MM-dd'), d_(r[1], tz, 'yyyy-MM'), d_(r[2], tz, 'yyyy-MM-dd HH:mm')] : [];
+}
+function setCalc_(ss, b, now) {
+  const tgl = s_(b.tgl), bulan = s_(b.bulan), tz = ss.getSpreadsheetTimeZone();
+  const sh = sheet_(ss, MRP_CONFIG.CALC_SHEET);
+  sh.getRange(2, 1, 1, 3).setNumberFormat('@');
+  if (!tgl && !bulan) {
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 3).clearContent();
+    log_(ss, now, 'Tanggal hitung', 'Kembali otomatis (hari ini, bulan aktif = bulan dari besok)');
+    return { calc: [] };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) throw new Error('Tanggal hitung tidak dikenal: ' + tgl);
+  if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Bulan aktif tidak dikenal: ' + bulan);
+  const m0 = tgl.slice(0, 7), y = Number(m0.slice(0, 4)), m = Number(m0.slice(5, 7)), m1 = m === 12 ? (y + 1) + '-01' : y + '-' + ('0' + (m + 1)).slice(-2);
+  if (bulan !== m0 && bulan !== m1) throw new Error('Bulan aktif harus bulan tanggal hitung atau bulan sesudahnya.');
+  if (tgl > Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) throw new Error('Tanggal hitung tidak boleh lewat hari ini.');
+  sh.getRange(2, 1, 1, 3).setValues([[tgl, bulan, now]]);
+  log_(ss, now, 'Tanggal hitung', `Perhitungan per ${tgl} · bulan aktif ${bulan}`);
+  return { calc: readCalc_(ss, tz) };
+}
 function readLt_(ss, tz) {
   const sh = ss.getSheetByName(MRP_CONFIG.LT_SHEET);
   return rows_(sh, 5).map(r => [s_(r[0]), Number(r[1]) || 0, s_(r[2]), s_(r[3]) || 'Y', d_(r[4], tz, 'yyyy-MM-dd HH:mm')]);

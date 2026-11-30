@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=fdb36804">
+<link rel="stylesheet" href="style.css?v=38dd9c97">
 </head>
 <body>
 <div class="shell">
@@ -601,6 +601,7 @@
         <div class="mrp-loading" data-mrp-loading>Memuat rencana produksi…</div>
         <div class="warn-box mrp-old" hidden><b>Apps Script MRP belum versi terbaru.</b> Tempel Code_MRP.gs terbaru di Google Sheet MRP PPIC GTK lalu Deploy → Manage deployments → Edit → New version → Deploy.</div>
         <div class="edit-bar mrp-editbar" hidden><p><b>Mode edit aktif.</b> Ketik kg langsung di sel; tersimpan otomatis ke Google Sheet MRP PPIC GTK. Enter / panah atas-bawah untuk pindah baris.</p><span class="pl-save" id="plSave"></span></div>
+        <div class="calc-box" id="calcBox"></div>
         <div class="toolbar mrp-toolbar">
           <button type="button" class="pl-hz pl-hzbtn" id="plHz" title="Klik untuk memilih bulan yang ditampilkan"></button>
           <label class="tb-search"><span class="sr">Cari SKU</span><input type="search" id="plQ" placeholder="Cari kode atau nama SKU"></label>
@@ -731,6 +732,7 @@
 
       <!-- ================= MRP: KEBUTUHAN MATERIAL ================= -->
       <section id="view-mrp-kebutuhan" class="view" hidden>
+        <p class="calc-flag" data-calc-flag hidden></p>
         <div class="mrp-loading" data-mrp-loading>Menghitung kebutuhan material…</div>
         <div class="warn-box mrp-old" hidden><b>Apps Script MRP belum versi terbaru.</b> Tempel Code_MRP.gs terbaru lalu buat versi deployment baru.</div>
         <div class="toolbar mrp-toolbar">
@@ -751,6 +753,7 @@
 
       <!-- ================= MRP: PROYEKSI STOK ================= -->
       <section id="view-mrp-suggest" class="view" hidden>
+        <p class="calc-flag" data-calc-flag hidden></p>
         <div class="mrp-loading" data-mrp-loading>Menghitung suggest produksi…</div>
         <div class="warn-box mrp-old" hidden><b>Apps Script MRP belum versi terbaru.</b> Tempel Code_MRP.gs terbaru lalu buat versi deployment baru.</div>
         <div class="sg-mode" role="tablist" aria-label="Mode Suggest Produksi"><button type="button" class="is-on" data-sgmode="plan">Dari Plan</button><button type="button" data-sgmode="cap">Cek Kapasitas</button></div>
@@ -783,6 +786,7 @@
       </section>
 
       <section id="view-mrp-proyeksi" class="view" hidden>
+        <p class="calc-flag" data-calc-flag hidden></p>
         <div class="mrp-loading" data-mrp-loading>Menghitung proyeksi stok…</div>
         <div class="warn-box mrp-old" hidden><b>Apps Script MRP belum versi terbaru.</b> Tempel Code_MRP.gs terbaru lalu buat versi deployment baru.</div>
         <div class="edit-bar mrp-editbar" hidden><p><b>Mode edit aktif.</b> Klik angka PO / Incoming untuk konfirmasi incoming per jadwal PO, atau klik material untuk koreksi stok.</p></div>
@@ -1333,6 +1337,7 @@
             <button class="btn btn-sm" id="prPrint">Cetak / simpan PDF</button>
           </div>
         </div>
+        <p class="calc-flag" data-calc-flag hidden></p>
         <p class="check" id="prFormMsg"></p>
         <p class="pr-formpo" id="prFormPo"></p>
         <div class="pr-scroll"><div class="pr-paper" id="prPaper"></div></div>
@@ -1380,7 +1385,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=8b16d393"></script>
+<script src="app.js?v=0890d4ed"></script>
 <script src="csl.js?v=c699e490"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>
