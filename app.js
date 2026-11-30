@@ -5204,7 +5204,7 @@
     $('kbKpi').innerHTML = kpis([{ num: nf.format(R.req.size), lbl: 'material dibeli (RM/PM)' }, { num: nf.format(R.made.size), lbl: 'ekstrak/bulk diproduksi' }, { num: nf.format(R.fg.size), lbl: 'FG untuk rakitan/bonus', title: 'Komponen FG di Banded / 2in1 / KIT dan FG bonus; tidak dipecah ke bahan baku' }]
       .concat(Object.entries(byKat).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => ({ num: nf.format(n), lbl: k })))
       .concat(R.noBom.size ? [{ num: nf.format(R.noBom.size), lbl: 'SKU tanpa BOM', tone: 'bad', title: [...R.noBom].join(', ') }] : []));
-    $('kbInfo').innerHTML = `${nf.format(rows.length)} ${type === 'made' ? 'ekstrak/bulk' : type === 'fg' ? 'FG' : 'material'} ditampilkan · klik baris untuk melihat SKU yang memakai` + (R.now ? `<br>Kebutuhan mulai ${esc(fmtDate(R.now.tm))}: MO Plotting Harian bulan berjalan per week (Banded/2in1/KIT tidak dihitung) + Plan bulan penuh untuk bulan berikutnya. Sama dengan Proyeksi Stok mode Stok terkini dan Formulir PR.` : pjMoNote(R));
+    $('kbInfo').innerHTML = `${nf.format(rows.length)} ${type === 'made' ? 'ekstrak/bulk' : type === 'fg' ? 'FG' : 'material'} ditampilkan · klik baris untuk melihat SKU yang memakai` + (R.now ? `<br>Kebutuhan mulai ${esc(fmtDate(R.now.tm))}: MO Plotting Harian bulan berjalan per week (Banded/2in1/KIT dalam pcs, hanya material "Ya digunakan") + Plan bulan penuh untuk bulan berikutnya. Sama dengan Proyeksi Stok mode Stok terkini dan Formulir PR.` : pjMoNote(R));
     P.kbWeeks = weeks;
   }
   const round4 = (v) => Math.round(v * 10000) / 10000;
@@ -5362,7 +5362,7 @@
       + ` <b>Kebutuhan</b> mulai ${esc(fmtDate(B.tm))}: MO Plotting Harian bulan berjalan (${nf.format(I.moFut)} MO) + Plan bulan penuh untuk bulan berikutnya. Saldo = stok terkini + PO terjadwal − kebutuhan − ADD/FOH/RS. PO telat / tanpa jadwal dipisah.`;
     if (age > 7) t += ` <span class="pl-warn-t">⚠ Stok yang dipakai sudah ${age} hari (per ${esc(fmtDate(B.d0))}); upload stok terbaru supaya stok terkini lebih tepat.</span>`;
     if (I.moNoDate.length) t += ` <span class="pl-warn-t">${nf.format(I.moNoDate.length)} MO belum ada tanggal produksi (dihitung sebagai kebutuhan di week-nya):</span> ${esc(I.moNoDate.slice(0, 8).join(', '))}${I.moNoDate.length > 8 ? '…' : ''}.`;
-    if (I.moSkip) t += ` ${nf.format(I.moSkip)} MO Banded/2in1/KIT tidak dihitung.`;
+    if (I.moKit) t += ` ${nf.format(I.moKit)} MO Banded/2in1/KIT ikut dihitung (pcs; hanya material "Ya digunakan").`;
     if (I.monFallback.length) t += ` <span class="pl-warn-t">Plan bulan kosong, dipakai Σ plan week:</span> ${esc(I.monFallback.slice(0, 8).join(', '))}${I.monFallback.length > 8 ? '…' : ''}.`;
     if (I.noBom.size) t += ` <span class="pl-bad">${nf.format(I.noBom.size)} SKU tanpa BoM tidak dihitung:</span> ${esc([...I.noBom].slice(0, 8).join(', '))}.`;
     return t;
@@ -5841,7 +5841,7 @@
   // incoming (tanggal datang → tanggalnya; selebihnya hari pertama), ADD/FOH/RS (tanggalnya). Saldo awal = saldo Proyeksi Stok akhir week sebelumnya.
   /* Plotting Harian basis "MO": sama dengan Stok terkini / Formulir PR — hanya MO Plotting Harian (plan per week tidak dihitung).
    * Saldo awal week = stok upload + koreksi − gantung + incoming − pemakaian MO − ADD/FOH/RS dari tanggal stok s/d sehari sebelum week.
-   * Banded / 2in1 / KIT tidak dihitung. MO tanpa tanggal di week ini = "Belum dijadwalkan". */
+   * Banded / 2in1 / KIT dihitung dalam pcs (hanya material "Ya digunakan"). MO tanpa tanggal di week ini = "Belum dijadwalkan". */
   function harianCalcMo(wk) {
     const days = dayList(wk), nd = days.length, today = todayStr();
     const dates = [...(P.stockHist || new Map()).keys()].filter((d) => d <= today).sort();
@@ -5853,22 +5853,22 @@
     const M = new Map(), mk = (c) => { let o = M.get(c); if (!o) { o = { pre: 0, need: new Array(nd + 1).fill(0), inc: new Array(nd).fill(0), out: new Array(nd).fill(0), preIn: 0, preOut: 0, src: [], det: [] }; M.set(c, o); } return o; };
     const di = (t) => days.indexOf(t);
     P.konf.forEach((r) => {
-      if (kfIsEk(r.code) || planUnit(r.code) === 'pcs') return;
-      const q = Number(r.kg) || 0; if (!(q > 0)) return;
+      if (kfIsEk(r.code)) return;
+      const kit = planUnit(r.code) === 'pcs', q = kit ? Number(r.qty) || 0 : Number(r.kg) || 0; if (!(q > 0)) return;   // Banded/2in1/KIT: pcs
       const t = r.tgl || '';
       let at;   // -1 = sebelum week (memotong saldo awal), 0..nd-1 = hari, nd = belum dijadwalkan
       if (t) { if (t < d0 || t > wk.end) return; at = t < ws ? -1 : di(t); if (at < 0 && t >= ws) return; }
       else if (r.bulan === wk.bulan && r.week === wk.week) at = nd;
       else { const w0 = P.weekBy && P.weekBy.get(r.bulan + '|' + r.week); if (w0 && w0.start < ws && w0.end >= d0) at = -1; else return; }   // MO belum bertanggal di week sebelumnya: tetap memotong saldo awal
       const n = needOf(r.code, q, r.bom || undefined); if (!n) return;
-      const lbl = `MO ${r.no} · ${r.code} ${fmtKg(q)} kg${t ? '' : ' (belum bertanggal)'}`;
+      const lbl = `MO ${r.no} · ${r.code} ${kit ? fmtQ(q) + ' pcs' : fmtKg(q) + ' kg'}${t ? '' : ' (belum bertanggal)'}`;
       n.leaves.forEach((v, c) => {
         const o = mk(c);
         if (at === -1) { o.pre += v; return; }
         if (at < 0 || t && t < d0) return;
         o.need[at] += v;
         // rincian per MO untuk dialog Keluar: MO, SKU, qty MO, BoM MO, pemakaian material
-        (o.det[at] || (o.det[at] = [])).push({ no: r.no, sku: r.code, name: r.name || (P.skus.get(r.code) || MRP.master.get(r.code) || {}).name || '', kg: q, tgl: t, bom: n.bom || null, v });
+        (o.det[at] || (o.det[at] = [])).push({ kit, no: r.no, sku: r.code, name: r.name || (P.skus.get(r.code) || MRP.master.get(r.code) || {}).name || '', kg: q, tgl: t, bom: n.bom || null, v });
         void lbl;
       });
     });
@@ -6026,7 +6026,7 @@
     P.phVis = rows;
     $('phInfo').innerHTML = H.j === undefined ? 'Week ini di luar data week (PEMBAGIAN_WEEK).'
       : H.before ? `<span class="pl-bad">Week ini sebelum tanggal stok (${fmtDate(P.stockDate)}), saldo harian tidak bisa dihitung.</span>`
-      : `${nf.format(rows.length)} material · basis ${basis === 'cons' ? 'PC + CP' : `MO Plotting Harian (stok ${esc(fmtDate(H.d0 || P.stockDate))} − pemakaian MO bertanggal; plan per week tidak dihitung; Banded/2in1/KIT tidak dihitung — sama dengan Formulir PR & Proyeksi Stok mode Stok terkini)`} · saldo harian ${P.phInclUn ? 'termasuk' : 'tanpa'} MO yang belum bertanggal`;
+      : `${nf.format(rows.length)} material · basis ${basis === 'cons' ? 'PC + CP' : `MO Plotting Harian (stok ${esc(fmtDate(H.d0 || P.stockDate))} − pemakaian MO bertanggal; plan per week tidak dihitung; Banded/2in1/KIT dalam pcs, hanya material "Ya digunakan" — sama dengan Formulir PR & Proyeksi Stok mode Stok terkini)`} · saldo harian ${P.phInclUn ? 'termasuk' : 'tanpa'} MO yang belum bertanggal`;
     $('phHead').innerHTML = `<tr><th class="pl-sticky pl-c1" rowspan="2">Material</th><th class="num ph-open" rowspan="2">Saldo awal</th>${days.map((d) => `<th class="num m-start ph-dayh${d === todayStr() ? ' si-cur' : ''}" colspan="2">${esc(dayLbl(d))}</th>`).join('')}<th class="num m-start ph-unh" rowspan="2" title="${basis === 'cons' ? 'Sisa plan tanpa MO + MO tanpa tanggal produksi' : 'MO week ini yang belum ada tanggal produksi'}">Belum<br>dijadwalkan</th><th class="num ph-endh" rowspan="2" title="Saldo setelah semua kebutuhan week ini, termasuk yang belum dijadwalkan">Saldo akhir<br>week</th></tr>
       <tr>${days.map((d) => `<th class="num m-start ph-sub${d === todayStr() ? ' si-cur' : ''}">Keluar</th><th class="num ph-sub${d === todayStr() ? ' si-cur' : ''}">Saldo</th>`).join('')}</tr>`;
     const cell = (r, i) => { const o = r.need[i] + r.out[i], s2 = r.sal[i];
@@ -6061,7 +6061,7 @@
     L.sort((a, b) => (a.short < 0) - (b.short < 0) || a.short - b.short || a.deep - b.deep || a.code.localeCompare(b.code, 'id', { numeric: true }));
     P.phNext = { B, mi, rows: L };
     const nS = rows.filter((r) => phGrpOk(r) && (r.short >= 0 || r.open < -1e-9)).length;
-    $('phInfo').innerHTML = `${nf.format(L.length)} material · <b>${nS}</b> akan kurang · saldo awal = saldo akhir ${esc(monLabel(B.cur))} (stok terkini − MO Plotting Harian + PO terjadwal), lalu Plan bulan × BoM aktif (Banded/2in1/KIT tidak dihitung) — sama dengan Lampiran PR & Proyeksi Stok mode Stok terkini`;
+    $('phInfo').innerHTML = `${nf.format(L.length)} material · <b>${nS}</b> akan kurang · saldo awal = saldo akhir ${esc(monLabel(B.cur))} (stok terkini − MO Plotting Harian + PO terjadwal), lalu Plan bulan × BoM aktif (Banded/2in1/KIT: material "Ya digunakan") — sama dengan Lampiran PR & Proyeksi Stok mode Stok terkini`;
     $('phHead').innerHTML = `<tr><th class="pl-sticky pl-c1" rowspan="2">Material</th><th class="num ph-open" rowspan="2" title="Saldo setelah semua MO Plotting Harian bulan berjalan dan PO terjadwal s/d akhir bulan">Saldo akhir<br>${esc(monShort(B.cur))} ${B.cur.slice(2, 4)}</th>${mi.map((i) => `<th class="num m-start" colspan="3">${esc(B.cols[i].lf)} <small>(Plan bulan)</small></th>`).join('')}<th class="num m-start" rowspan="2" title="PO yang jadwalnya sudah lewat atau belum dijadwalkan; tidak menambah saldo">PO telat /<br>tanpa jadwal</th><th rowspan="2">Mulai kurang</th></tr>
       <tr>${mi.map(() => '<th class="num m-start ph-sub">Kebutuhan</th><th class="num ph-sub">PO</th><th class="num ph-sub">Saldo</th>').join('')}</tr>`;
     const f0 = (v) => (Math.abs(v) > 1e-9 ? fmtQ(v) : '');
@@ -6150,7 +6150,7 @@
       bom.comps.forEach((c) => { const k = String(c.code).trim(); if (k !== code && MRP.byProduct.has(k) && !isFg(k)) { const nn = needOf(k, 1000); if (nn && nn.leaves.has(code)) out.push(`${k} ${(MRP.master.get(k) || {}).name || ''}`.trim()); } });
       return [direct ? 'langsung' : '', ...out.map((x) => 'lewat ' + x)].filter(Boolean).join(' + ') || '–';
     };
-    const detRows = det.slice().sort((a, b) => b.v - a.v).map((x) => `<tr><td class="mono">${esc(x.no)}${x.tgl ? '' : '<small class="muted">belum bertanggal</small>'}</td><td><b>${esc(x.sku)}</b><small class="muted">${esc(x.name)}</small></td><td class="num">${fmtKg(x.kg)} kg</td><td>${esc(via(x.bom))}${x.bom ? `<small class="muted">BoM ${esc(refOf(x.bom))}</small>` : ''}</td><td class="num">${x.kg ? (x.v / x.kg).toLocaleString('id-ID', { maximumSignificantDigits: 4 }) : '–'}</td><td class="num"><b>${fmtQ(x.v)}</b></td><td class="num">${pct(x.v)}</td></tr>`).join('');
+    const detRows = det.slice().sort((a, b) => b.v - a.v).map((x) => `<tr><td class="mono">${esc(x.no)}${x.tgl ? '' : '<small class="muted">belum bertanggal</small>'}</td><td><b>${esc(x.sku)}</b><small class="muted">${esc(x.name)}</small></td><td class="num">${x.kit ? fmtQ(x.kg) + ' pcs' : fmtKg(x.kg) + ' kg'}</td><td>${esc(via(x.bom))}${x.bom ? `<small class="muted">BoM ${esc(refOf(x.bom))}</small>` : ''}</td><td class="num">${x.kg ? (x.v / x.kg).toLocaleString('id-ID', { maximumSignificantDigits: 4 }) : '–'}</td><td class="num"><b>${fmtQ(x.v)}</b></td><td class="num">${pct(x.v)}</td></tr>`).join('');
     openDialog({
       title: isUn ? `Belum dijadwalkan ${code} · ${wLabel(phWeek())}` : `Keluar ${code} · ${dayLbl(d)}`, ok: 'Tutup', cancel: false, wide: det.length ? 'x' : false,
       body: `<p class="dlg-lead"><b>${esc(r.name)}</b> · ${esc(r.uom)}</p>
@@ -8495,26 +8495,25 @@
       });
       return true;
     };
-    const info = { moPast: 0, moFut: 0, moNoDate: [], moSkip: 0, monFallback: [], monPlan: [], noBom: new Set() };
+    const info = { moKit: 0, moPast: 0, moFut: 0, moNoDate: [], moSkip: 0, monFallback: [], monPlan: [], noBom: new Set() };
     (P.konf || new Map()).forEach((r) => {
       if (kfIsEk(r.code)) return;
-      if (planUnit(r.code) === 'pcs') { info.moSkip++; return; }   // Banded / 2in1 / KIT: diabaikan
-      const q = Number(r.kg) || 0; if (!(q > 0)) return;
+      // Banded / 2in1 / KIT: qty MO dalam pcs; hanya material "Ya digunakan" di BoM Banded/2in1/KIT yang dihitung (sama dengan Kebutuhan Material)
+      const kit = planUnit(r.code) === 'pcs', q = kit ? Number(r.qty) || 0 : Number(r.kg) || 0; if (!(q > 0)) return;
       const t = r.tgl || '';
-      if (t && t >= d0 && t <= today) { if (pushNeed(r.code, q, r.bom || undefined, -1, r.no)) info.moPast++; else info.noBom.add(r.code); return; }
+      if (t && t >= d0 && t <= today) { if (pushNeed(r.code, q, r.bom || undefined, -1, r.no)) { info.moPast++; if (kit) info.moKit++; } else info.noBom.add(r.code); return; }
       if (t && t < d0) return;
       // belum berjalan: hanya MO bulan berjalan (bulan berikutnya memakai Plan bulan)
       let i = -1;
       if (t) { if (t.slice(0, 7) > cur && r.bulan !== cur) return; i = colOfDate(t); if (i < 0 || cols[i].kind !== 'w') { const j = cols.findIndex((c) => c.kind === 'w' && c.week === r.week && c.bulan === r.bulan); i = j; } }
       else { if (r.bulan !== cur) return; i = cols.findIndex((c) => c.kind === 'w' && c.week === r.week && c.bulan === r.bulan); if (i < 0) i = 0; info.moNoDate.push(r.no); }
       if (i < 0) return;
-      if (pushNeed(r.code, q, r.bom || undefined, i, r.no)) info.moFut++; else info.noBom.add(r.code);
+      if (pushNeed(r.code, q, r.bom || undefined, i, r.no)) { info.moFut++; if (kit) info.moKit++; } else info.noBom.add(r.code);
     });
     cols.forEach((c, i) => {
       if (c.kind !== 'm') return;
       const codes = new Set(); P.planMon.forEach((o) => { if (o.bulan === c.bulan && o.qty > 0) codes.add(o.code); }); P.plan.forEach((x) => { if (x.bulan === c.bulan && x.kg > 0) codes.add(x.code); });
       codes.forEach((code) => {
-        if (planUnit(code) === 'pcs') return;
         const pm = P.planMon.get(`${c.bulan}|${code}`); let q = pm ? pm.qty : 0;
         if (!(q > 0)) { q = 0; P.plan.forEach((x) => { if (x.bulan === c.bulan && x.code === code) q += x.kg; }); if (q > 0) info.monFallback.push(`${code} ${monShort(c.bulan)}`); }
         if (q > 0) { if (pushNeed(code, q, undefined, i, '')) info.monPlan.push(code); else info.noBom.add(code); }
