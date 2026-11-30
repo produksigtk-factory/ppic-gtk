@@ -3897,9 +3897,10 @@
     }
     const rows = [], moMode = P.pjCalc === 'mo', C = moMode ? consByWeek(R, s) : null, PO = poByMat(R);
     const codes = new Set(R.req.keys()); if (C) C.m.forEach((v, code) => codes.add(code));
-    // Pengurangan manual ADD/FOH/RS per week (tanggal sebelum week stok → masuk week pertama perhitungan)
+    // Pengurangan manual ADD/FOH/RS per week. Tanggal sebelum tanggal stok sudah tercermin di stok upload → tidak dikurangi lagi
     const kur = new Map();
     (P.kurang || []).forEach((x) => {
+      if (P.stockDate && x.tgl && x.tgl < P.stockDate) return;
       const w = weekOfDate(x.tgl); let i = w ? R.idx.get(w.bulan + '|' + w.week) : undefined;
       if (i === undefined) { if (x.tgl && R.weeks.length && x.tgl < R.weeks[0].start) i = s; else return; }
       if (i < s) i = s;
