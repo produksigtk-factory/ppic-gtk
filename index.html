@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=fd66fcc4">
+<link rel="stylesheet" href="style.css?v=8712327a">
 </head>
 <body>
 <div class="shell">
@@ -50,13 +50,10 @@
           <span>Purchase Request</span><span class="chev" aria-hidden="true"></span>
         </button>
         <div class="submenu">
-          <span class="menu-sublabel">PR Reguler</span>
           <a class="menu-item sub" href="#/pr/rekap" data-route="pr/rekap">Rekap PR</a>
           <a class="menu-item sub" href="#/pr/form" data-route="pr/form">Formulir PR</a>
-          <span class="menu-sublabel">PR LT Panjang</span>
-          <a class="menu-item sub" href="#/prlt/rekap" data-route="prlt/rekap">Rekap PR</a>
-          <a class="menu-item sub" href="#/prlt/form" data-route="prlt/form">Formulir PR</a>
           <a class="menu-item sub" href="#/prlt/material" data-route="prlt/material">Material LT &amp; Saran PO</a>
+          <a class="menu-item sub" href="#/pr/control" data-route="pr/control">Control Material</a>
         </div>
       </div>
       <div class="menu-group" data-group="po">
@@ -1288,6 +1285,37 @@
 
       <!-- ================= BANTUAN: GLOSARIUM ================= -->
       <!-- ================= PURCHASE REQUEST: REKAP ================= -->
+      <section id="view-pr-control" class="view" hidden>
+        <p class="calc-flag" data-calc-flag hidden></p>
+        <div class="toolbar">
+          <label class="tb-search"><span class="sr">Cari material</span><input type="search" id="ctlQ" placeholder="Cari kode / nama material"></label>
+          <label class="tb-field"><span class="sr">RM / PM</span><select id="ctlGrp"><option value="">RM &amp; PM</option><option value="RM">RM</option><option value="PM">PM</option></select></label>
+          <label class="tb-field"><span class="sr">Tampilkan</span><select id="ctlShow"><option value="used">Yang dipakai (plan / SO / forecast)</option><option value="all">Semua (termasuk stok & PO saja)</option></select></label>
+          <label class="tb-field ctl-m"><span>Rata-rata Sell In</span><select id="ctlFrom"></select><span>s/d</span><select id="ctlTo"></select></label>
+          <label class="tb-field ctl-m"><span>Forecast</span><select id="ctlFm"></select></label>
+          <div class="toolbar-actions">
+            <button class="btn btn-ghost btn-sm" id="ctlGab" type="button" title="SO kode lama dijumlahkan ke kode baru (contoh BHAD001 → BHAD011)">Gabung kode SO</button>
+            <button class="btn btn-ghost btn-sm" id="ctlXls" type="button">Unduh Excel</button>
+          </div>
+        </div>
+        <div class="ctl-kpis" id="ctlKpi"></div>
+        <p class="hint" id="ctlInfo"></p>
+        <p class="lead" id="ctlLoad" hidden></p>
+        <div class="table-wrap pl-wrap ctl-wrap"><table class="po-table pl-table ctl-table">
+          <thead>
+            <tr><th class="pl-sticky pl-c1" rowspan="2">Material</th><th colspan="6" class="ctl-gh">Stok s/d tanggal aktif</th><th colspan="5" class="ctl-gh m-start">Sesudah tanggal aktif s/d akhir bulan aktif</th><th class="ctl-gh m-start">Plan bulan aktif</th><th colspan="4" class="ctl-gh m-start">Rata-rata Sell In (SO) × BoM</th><th colspan="4" class="ctl-gh m-start">Forecast × BoM</th><th colspan="2" class="m-start"></th></tr>
+            <tr><th class="num">Stok Awal<small>upload terakhir</small></th><th class="num">MO lewat</th><th class="num">Incoming</th><th class="num">ADD/FOH/RS</th><th class="num">Stok Terkini</th><th class="num">Stok Gantung</th>
+              <th class="num m-start">MO belum lewat</th><th class="num">Sisa plan tanpa MO</th><th class="num">ADD mendatang</th><th class="num">OS PO</th><th class="num">Sisa</th>
+              <th class="m-start">Habis / batas</th>
+              <th class="num m-start">Kebutuhan /bln</th><th class="num">DOI</th><th>Habis</th><th>Batas buka PO</th>
+              <th class="num m-start">Kebutuhan /bln</th><th class="num">DOI</th><th>Habis</th><th>Batas buka PO</th>
+              <th class="num m-start">Lead time</th><th>Status</th></tr>
+          </thead>
+          <tbody id="ctlRows"></tbody>
+        </table></div>
+        <p class="muted" id="ctlMore"></p>
+        <p class="hint"><b>Sisa</b> = Stok Terkini − Stok Gantung − MO belum lewat − sisa plan bulan aktif tanpa MO − ADD/FOH/RS mendatang + OS PO (semua PO terbuka; ⚠ = telat / tanpa jadwal, belum tentu datang). <b>DOI</b> (bulan) = Sisa ÷ kebutuhan per bulan. <b>Habis</b> = akhir bulan aktif + DOI × 30 hari (Sisa dihitung sesudah produksi bulan aktif). <b>Batas buka PO</b> = Habis − lead time (material LT Panjang sesuai menu Material LT, lainnya 21 hari). Status: <span class="ctl-b ctl-late">Terlambat</span> batas sudah lewat · <span class="ctl-b ctl-now">Segera buka PO</span> ≤ 7 hari · <span class="ctl-b ctl-soon">Siapkan PO</span> ≤ 30 hari · <span class="ctl-b ctl-ok">Aman</span>. Sell In: SO Banded/2in1/KIT dipecah ke SKU isinya (Hair Mask di Banded gratis, tidak dihitung) + PM "Ya digunakan". Material pengganti: kebutuhan SKU yang berganti dihitung di material baru. Klik baris untuk rincian per SKU.</p>
+      </section>
       <section id="view-prlt-mat" class="view" hidden>
         <div class="toolbar">
           <p class="muted sub-info" id="ltInfo"></p>
@@ -1386,8 +1414,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=ba95827e"></script>
-<script src="csl.js?v=c699e490"></script>
+<script src="app.js?v=9d6707c0"></script>
+<script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>
 </body>

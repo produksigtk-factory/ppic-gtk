@@ -1830,8 +1830,24 @@
     back();
     return out;
   }
+  // Forecast per bulan & SKU (semua region dijumlah) — dipakai Control Material
+  async function fctOut(seg = 'pc') {
+    const back = () => setSeg(routeSeg());
+    setSeg(seg);
+    if (!SEG.url) { back(); return { rows: [], none: true }; }
+    if (!C.loaded) {
+      if (!C.loading) await load();
+      setSeg(seg);
+      while (C.loading) { await new Promise((r) => setTimeout(r, 300)); setSeg(seg); }
+    }
+    if (!C.loaded) { const e = C.err; back(); throw new Error(e || 'Data CSL belum bisa dimuat.'); }
+    const m = new Map(); (C.fctRows || []).forEach((r) => { const k = String(r[1]).trim() + '|' + r[0]; m.set(k, (m.get(k) || 0) + (Number(r[3]) || 0)); });
+    const rows = [...m].map(([k, q]) => { const [kode, b] = k.split('|'); return [kode, b, q]; });
+    back();
+    return { rows };
+  }
   window.CSL = {
-    enter, reload: () => { setSeg(routeSeg()); return load({ fresh: true }); }, sheetUrl: () => { setSeg(routeSeg()); return C.sheetUrl || SEG.sheet || ''; }, doOut, soOut,
+    enter, reload: () => { setSeg(routeSeg()); return load({ fresh: true }); }, sheetUrl: () => { setSeg(routeSeg()); return C.sheetUrl || SEG.sheet || ''; }, doOut, soOut, fctOut,
     get _state() { return C; }, _sug: sugRow, _stats: statsOf, _seg: () => SEG.key,
   };
   // Halaman CSL dibuka langsung lewat alamat; selain itu muat di belakang untuk angka Beranda
