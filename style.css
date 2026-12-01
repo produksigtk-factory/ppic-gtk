@@ -2480,3 +2480,6 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .ctl-bar { justify-content: flex-start; }
 .ctl-per { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
 .ctl-m select { min-width: 130px; }
+.ctl-b.ctl-exp { background: #e6effc; color: #1d4f9c; }
+.ctl-kpi.ctl-exp b { color: #1d4f9c; }
+.ctl-table tr.ctl-r-exp td.pl-c1 { box-shadow: inset 3px 0 0 #3f7fd9; }

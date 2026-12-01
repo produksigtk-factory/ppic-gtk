@@ -8249,8 +8249,9 @@
         return { q, doi, habis, batas, st: stOf(batas), src: x.src, fromOld: x.fromOld };
       };
       const pS = pat(needS), pF = pat(needF);
-      const pP = { habis: habisP, batas: habisP ? ltAddDays(habisP, -LT.d) : '', st: habisP ? stOf(ltAddDays(habisP, -LT.d)) : 'ok' };
-      const rank = { late: 0, now: 1, soon: 2, ok: 3 };
+      // habis sebelum PO datang, padahal OS PO cukup sampai akhir bulan → yang perlu: percepat / follow up PO, bukan buka PO baru
+      const pP = { habis: habisP, batas: habisP ? ltAddDays(habisP, -LT.d) : '', st: habisP ? (sisa >= -1e-9 && d.ospo > 1e-9 ? 'exp' : stOf(ltAddDays(habisP, -LT.d))) : 'ok' };
+      const rank = { late: 0, exp: 1, now: 2, soon: 3, ok: 4 };
       const st = [pP.st, pS.st, pF.st].filter(Boolean).sort((a, b) => rank[a] - rank[b])[0] || 'ok';
       const used = !!(o || needS.has(code) || needF.has(code));
       const m = MRP.master.get(code) || {};
@@ -8259,7 +8260,7 @@
     });
     return { rows, B, tgl, cur, endCur, ms };
   }
-  const CTL_ST = { late: ['Terlambat', 'ctl-late'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], ok: ['Aman', 'ctl-ok'] };
+  const CTL_ST = { late: ['Terlambat', 'ctl-late'], exp: ['Percepat PO', 'ctl-exp'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], ok: ['Aman', 'ctl-ok'] };
   async function renderCtl() {
     const box = $('ctlRows'); if (!box) return;
     paintCalcFlags();
@@ -8308,7 +8309,7 @@
       { h: 'Lead time', num: 1, v: 1, sort: 'lt', f: (r) => (r.LT.lt ? `${nf.format(r.LT.bln)} bln` : `${r.LT.d} hr`) },
       { h: 'Status', v: 1, sort: 'st', f: (r, F) => F.st(r.st) }] },
   ];
-  const CTL_RANK = { late: 0, now: 1, soon: 2, ok: 3 };
+  const CTL_RANK = { late: 0, exp: 1, now: 2, soon: 3, ok: 4 };
   const ctlKey = (r, k) => {
     const minB = [r.pP.batas, r.pS.batas, r.pF.batas].filter(Boolean).sort()[0] || '9999';
     switch (k) {
@@ -8331,7 +8332,7 @@
     rows.sort((a, b) => { const x = ctlKey(a, k), y = ctlKey(b, k); const c = typeof x === 'string' ? x.localeCompare(y, 'id', { numeric: true }) : x - y; return c * dir || a.code.localeCompare(b.code, 'id', { numeric: true }); });
     CTL.vis = rows;
     const cnt = {}; base.forEach((r) => { cnt[r.st] = (cnt[r.st] || 0) + 1; });
-    $('ctlKpi').innerHTML = ['late', 'now', 'soon', 'ok'].map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
+    $('ctlKpi').innerHTML = ['late', 'exp', 'now', 'soon', 'ok'].map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
       + (CTL.st ? '<button type="button" class="btn-link" data-ctlst="">Tampilkan semua status</button>' : '');
     document.querySelectorAll('#ctlView [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === CTL.view)));
     const F = {
