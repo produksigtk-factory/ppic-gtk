@@ -8225,7 +8225,7 @@
     const B = stkBase(), today = B.today, R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
     const def = (P.lt || []).find((x) => x.kode === kode) || {};
     const lt = Number(o.lt) || def.lt || 3, start = o.start || today.slice(0, 7) + '-01', m0 = start.slice(0, 7);
-    const hz = Number(o.hz) || Math.ceil(lt) + 2;
+    const hz = Number(o.hz) || Math.ceil(lt) + 1;   // horizon = lead time + 1 bulan
     const avgMs = [6, 5, 4, 3, 2, 1].map((k) => addMonth(m0, -k));
     const SO = o.SO || LTSO.m || new Map();
     const m = MRP.master.get(kode) || {};
@@ -8240,9 +8240,9 @@
       const avgPcs = so.reduce((t, x) => t + x, 0) / 6;
       const kgPcs = u.perPcs && u.perTon ? u.perPcs / (u.perTon / 1000) : 0;   // kg produk per pcs
       const perKg = u.perTon / 1000, needM = avgPcs * u.perPcs;
-      return { sku: u.sku, name: u.name, bom: u.bom, kit: !!u.kit, old: u.mat !== kode ? u.mat : undefined, perKg: Math.round(perKg * 1e6) / 1e6, perPcs: u.perPcs, so, avgPcs: Math.round(avgPcs), avgKg: kgPcs ? R3(avgPcs * kgPcs) : null, prodKg: kgPcs ? R3(avgPcs * kgPcs * hz) : null, prodPcs: Math.round(avgPcs * hz), needM: R3(needM), need: R3(needM * hz) };
-    }).sort((a, b) => b.need - a.need || a.sku.localeCompare(b.sku));
-    const use = R3(rows.reduce((t, x) => t + x.needM, 0)), total = R3(use * hz);
+      return { sku: u.sku, name: u.name, bom: u.bom, kit: !!u.kit, old: u.mat !== kode ? u.mat : undefined, perKg: Math.round(perKg * 1e6) / 1e6, perPcs: u.perPcs, so, avgPcs: Math.round(avgPcs), avgKg: kgPcs ? R3(avgPcs * kgPcs) : null, kgPcs, needM: R3(needM) };
+    }).sort((a, b) => b.needM - a.needM || a.sku.localeCompare(b.sku));
+    const use = R3(rows.reduce((t, x) => t + x.needM, 0));
     // stok awal: upload stok terdekat dengan tanggal mulai (+ stok material lama yang diganti semua SKU-nya & stok lama dipakai)
     const dates = [...(P.stockHist || new Map()).keys()].sort();
     const sd = dates.reduce((best, d) => (!best || Math.abs(ltDiff(d, start)) < Math.abs(ltDiff(best, start)) ? d : best), '');
@@ -8273,6 +8273,18 @@
     // pemakaian bulan berjalan dari MO (Plotting Harian): sudah jalan + terjadwal bulan ini (gabungan material pengganti)
     const pc = prCalc(kode, 'all', [], { pool: true });
     const moNow = pc ? R3(pc.pakaiPast + pc.cols.filter((c) => c.kind === 'w').reduce((t, c) => t + c.need, 0)) : 0;
+    // Bulan yang sudah ada Plan memakai Plan: bulan berjalan = MO sejak tanggal stok + sisa plan (+ ADD/FOH/RS), bulan berikutnya = Plan bulan penuh.
+    // Bulan tanpa plan = rata-rata SO.
+    const planM = new Map();
+    if (pc) {
+      pc.cols.forEach((c) => { const b = c.kind === 'w' ? B.cur : String(c.de).slice(0, 7); planM.set(b, (planM.get(b) || 0) + (c.need || 0) + (c.add || 0)); });
+      planM.set(B.cur, (planM.get(B.cur) || 0) + (pc.pakaiPast || 0) + (pc.addPast || 0));
+    }
+    const useOf = (b) => (planM.has(b) ? R3(planM.get(b)) : use);
+    const hzMs = Array.from({ length: hz }, (_, i) => addMonth(m0, i)), nSo = hzMs.filter((b) => !planM.has(b)).length;
+    const planMs = hzMs.filter((b) => planM.has(b)).map((b) => ({ b, q: R3(planM.get(b)) }));
+    const total = R3(hzMs.reduce((t, b) => t + useOf(b), 0));
+    rows.forEach((r) => { r.prodKg = r.kgPcs ? R3(r.avgPcs * r.kgPcs * nSo) : null; r.prodPcs = Math.round(r.avgPcs * nSo); r.need = R3(r.needM * nSo); delete r.kgPcs; });
     const wIdx = new Set(B.cols.map((c, i) => (c.kind === 'w' ? i : -1)).filter((i) => i >= 0));
     const moList = [kode, ...olds.map((x) => x.lama)].flatMap((c) => { const mo0 = B.M.get(c); return mo0 ? mo0.mos.filter((x) => (x.past || wIdx.has(x.i)) && skuOk(c, x.sku)).map((x) => Object.assign({}, x, { mat: c })) : []; })
       .map((x) => { const r = kfGet(x.ref) || {}; return { no: x.ref, sku: x.sku, mat: x.mat !== kode ? x.mat : undefined, name: (P.skus.get(x.sku) || MRP.master.get(x.sku) || {}).name || '', tgl: r.tgl || '', wk: r.week ? `${r.week} ${monShort(r.bulan || today)}` : '', qtyMo: Number(r.qty) || 0, uomMo: r.uom || '', q: R3(x.q), past: !!x.past }; })
@@ -8281,14 +8293,16 @@
     const N = Math.max(hz, 36), proj = []; let s = stok;
     for (let i = 0; i < N; i++) {
       const b = addMonth(m0, i), inc = R3(po.filter((x) => (i === 0 ? !x.d || x.d.slice(0, 7) <= b : x.d.slice(0, 7) === b)).reduce((t, x) => t + x.q, 0));
-      const open = s + inc; s = R3(open - use);
-      proj.push({ b, open: R3(open), inc, use, sal: s });
+      const u = useOf(b), open = s + inc; s = R3(open - u);
+      proj.push({ b, open: R3(open), inc, use: u, plan: planM.has(b), sal: s });
     }
     const safety = use;
     let habis = '', status = 'green', batas = '', days = null, dip = null;
     if (use > 1e-9 && !replacedBy) {
       // batas buka PO: saat stok + SEMUA OS PO tidak lagi menutup stok pengaman (PO baru hanya bisa menolong setelah OS PO habis terpakai)
-      const t = Math.max(0, (stok + ospo - safety) / use);          // bulan sejak tanggal mulai
+      // bulan sejak tanggal mulai (pemakaian per bulan mengikuti Plan bila ada, selain itu rata-rata SO)
+      let rem = stok + ospo - safety, t = 0;
+      for (let i = 0; i < 120; i++) { const u = useOf(addMonth(m0, i)); if (rem <= u || u <= 1e-9 && i > 24) { t = i + (u > 1e-9 ? Math.max(0, rem) / u : 0); break; } rem -= u; t = i + 1; }
       habis = ltAddDays(start, t * 30.44);
       batas = ltAddDays(habis, -lt * 30.44);
       days = ltDiff(batas, today);
@@ -8296,7 +8310,7 @@
       // penurunan sementara sebelum OS PO datang (bukan tugas PO baru → minta percepat OS PO)
       const i = proj.findIndex((x) => x.sal < safety - 1e-9);
       if (i >= 0) {
-        const x = proj[i], f = x.open <= safety ? 0 : Math.min(1, (x.open - safety) / use), dd = ltAddDays(x.b + '-01', f * ltDays(x.b));
+        const x = proj[i], f = x.open <= safety ? 0 : Math.min(1, (x.open - safety) / (x.use || use)), dd = ltAddDays(x.b + '-01', f * ltDays(x.b));
         const nx = po.filter((y) => y.d && y.d > dd).sort((a, b) => a.d.localeCompare(b.d))[0];
         if (nx && ltDiff(habis, dd) > 7) dip = { date: dd, po: nx.po, poDate: nx.d, poQ: nx.q };
       }
@@ -8305,7 +8319,7 @@
     const moq = ltMoq(kode), saranRaw = !replacedBy && kurang < 0 ? -kurang : 0;
     const saran = saranRaw > 0 ? Math.ceil(Math.max(saranRaw, moq || 0)) : 0;
     const sub = olds.length || part || replacedBy ? { olds: olds.map((x) => ({ kode: x.lama, skus: x.skus, pakai: x.pakai })), stokOld, lumps, part: part ? { baru: part.baru, skus: part.skus } : null, replacedBy } : null;
-    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, total, stokDate: sd, stokOwn, stok, po, ospo, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
+    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, total, planMs, nSo, stokDate: sd, stokOwn, stok, po, ospo, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
   }
   // Pemakai produk rakitan (Banded / 2in1 / KIT) — mengikuti menu BoM Banded/2in1/KIT: hanya produk rakitan aktif,
   // BoM yang dipilih di menu itu, dan hanya baris "Ya digunakan" (ekstrak ditelusuri sampai bahan baku). Khusus PR LT Panjang.
@@ -8370,9 +8384,10 @@
   function ltDetailHtml(d) {
     const n = (v) => prNumTxt(v) || 0, ms = d.months;
     return `<p class="dlg-lead"><b>${esc(d.kode)}</b> ${esc(d.nama)} · lead time ${d.lt} bln · mulai ${fmtDate(d.start)} · horizon ${d.hz} bln (${monShort(ms[0])} ${ms[0].slice(2, 4)} – ${monShort(ms[ms.length - 1])} ${ms[ms.length - 1].slice(2, 4)}) · rata-rata SO ${monShort(d.avgMs[0])}–${monShort(d.avgMs[5])}</p>
-      <div class="table-wrap"><table class="po-table lt-t"><thead><tr><th>Kode FG</th><th>Nama FG</th><th class="num">Keb. / 1 kg produksi</th><th class="num">Avg L6M (pcs)</th><th class="num">Avg L6M (kg)</th><th class="num">Produksi ${d.hz} bln (kg)</th><th class="num">Kebutuhan ${d.hz} bln</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="po-table lt-t"><thead><tr><th>Kode FG</th><th>Nama FG</th><th class="num">Keb. / 1 kg produksi</th><th class="num">Avg L6M (pcs)</th><th class="num">Avg L6M (kg)</th><th class="num">Produksi ${d.nSo ?? d.hz} bln tanpa plan (kg)</th><th class="num">Kebutuhan ${d.nSo ?? d.hz} bln</th></tr></thead><tbody>
       ${d.rows.map((r) => `<tr><td class="mono">${esc(r.sku)}</td><td>${esc(r.name)}${r.kit ? '<small class="muted">KIT / Banded</small>' : ''}${r.old ? `<small class="lp-old">BoM lama (${esc(r.old)})</small>` : ''}</td><td class="num">${r.kit ? `<small class="muted">${String(Math.round(r.perPcs * 1e4) / 1e4).replace('.', ',')} / pcs</small>` : r.perKg.toFixed(4).replace('.', ',')}</td><td class="num">${r.avgPcs ? n(r.avgPcs) : '–'}</td><td class="num">${r.avgKg ? n(r.avgKg) : '–'}</td><td class="num">${r.prodKg ? n(r.prodKg) : '–'}</td><td class="num"><b>${r.need ? n(r.need) : '–'}</b></td></tr>`).join('') || '<tr class="empty"><td colspan="7">Tidak ada SKU aktif yang BoM-nya memakai material ini.</td></tr>'}
-      <tr class="lt-tot"><td colspan="6">Total pemakaian ${d.hz} bulan</td><td class="num"><b>${n(d.total)} ${esc(d.uom)}</b></td></tr></tbody></table></div>
+      ${(d.planMs || []).map((x) => `<tr><td colspan="6">Plan ${esc(monLabel(x.b))} (MO Plotting Harian + sisa Plan${x.b === (d.planMs[0] || {}).b ? ', sejak tanggal stok' : ''})</td><td class="num"><b>${n(x.q)}</b></td></tr>`).join('')}
+      <tr class="lt-tot"><td colspan="6">Total pemakaian ${d.hz} bulan${d.planMs && d.planMs.length ? ` (${d.planMs.length} bln Plan + ${d.nSo} bln rata-rata SO)` : ''}</td><td class="num"><b>${n(d.total)} ${esc(d.uom)}</b></td></tr></tbody></table></div>
       <div class="lt-sum"><dl>
         <dt>Stok awal (${d.stokDate ? fmtDate(d.stokDate) : '–'})</dt><dd>${n(d.stok)}${d.sub && Math.abs(d.stok - d.stokOwn) > 1e-9 ? `<small class="muted">${esc(d.kode)} ${n(d.stokOwn)}${d.sub.stokOld.map((x) => ` + ${esc(x.kode)} ${n(x.q)}`).join('')}${d.sub.lumps.map((x) => ` + sisa ${esc(x.kode)} ${n(x.q)}${x.share < 1 ? ` (${Math.round(x.share * 1000) / 10}%)` : ''}`).join('')}</small>` : ''}</dd><dt>OS PO</dt><dd>${n(d.ospo)}</dd>
         <dt>Total pemakaian ${d.hz} bln</dt><dd>${n(d.total)}</dd><dt>Pemakaian per bulan (avg SO)</dt><dd>${n(d.use)}</dd>
@@ -8385,7 +8400,7 @@
       ${d.dip ? `<p class="hint pl-bad">⚠ Saldo sempat di bawah stok pengaman sekitar ${fmtDate(d.dip.date)} sebelum ${esc(d.dip.po)}${d.dip.poDate ? ` (${n(d.dip.poQ)}) datang ${fmtDate(d.dip.poDate)}` : ''}. PO baru tidak bisa menolong ini karena lead time — minta OS PO dipercepat. Batas buka PO dihitung dari saat stok + semua OS PO tidak cukup lagi.</p>` : ''}
       <p><b>Proyeksi saldo per bulan</b> <small class="muted">(PO dihitung datang di bulan jadwalnya; PO telat / tanpa jadwal di bulan pertama)</small></p>
       <div class="table-wrap"><table class="po-table lt-t"><thead><tr><th>Bulan</th><th class="num">Awal</th><th class="num">+ PO datang</th><th class="num">− Pemakaian</th><th class="num">Saldo akhir</th></tr></thead><tbody>
-      ${d.proj.map((x) => `<tr class="${x.sal < d.safety ? 'lt-low' : ''}"><td>${monLabel(x.b)}</td><td class="num">${n(x.open - x.inc)}</td><td class="num">${x.inc ? n(x.inc) : '–'}</td><td class="num">${n(x.use)}</td><td class="num"><b>${n(x.sal)}</b></td></tr>`).join('')}
+      ${d.proj.map((x) => `<tr class="${x.sal < d.safety ? 'lt-low' : ''}"><td>${monLabel(x.b)}</td><td class="num">${n(x.open - x.inc)}</td><td class="num">${x.inc ? n(x.inc) : '–'}</td><td class="num">${n(x.use)}${x.plan ? ' <small class="muted">Plan</small>' : ''}</td><td class="num"><b>${n(x.sal)}</b></td></tr>`).join('')}
       </tbody></table></div>
       ${d.po.length ? `<p class="hint">OS PO: ${d.po.map((x) => `${esc(x.po)} ${n(x.q)}${x.d ? ' · ' + fmtDate(x.d) : ' · tanpa jadwal'}`).join('; ')}</p>` : ''}`;
   }
@@ -8432,7 +8447,7 @@
         ${ltDetailHtml(d)}
         <p class="lp-eqt">PR ini: <b>${n(q)} ${esc(d.uom)}</b>${sch ? ` (${esc(sch)})` : ''} · Kekurangan ${n(d.kurang)} + PR ${n(q)} = <b class="${sisa < -1e-9 ? 'pl-bad' : ''}">Sisa ${n(sisa)}</b>${d.noSo && d.noSo.length ? ` · SKU pemakai tanpa SO: ${esc(d.noSo.join(', '))}` : ''}</p></div>`;
     }).join('');
-    const title = `<div class="pr-lamp-h"><b>Lampiran Perhitungan PR Lead Time Panjang</b> · ${esc(g.kodePr)}${at ? ` · dihitung ${esc(at)}` : ''}</div><p class="lp-how">Kebutuhan = rata-rata SO CSL (Personal Care + Beauty) 6 bulan penuh sebelum tanggal mulai × material per pcs (BoM aktif). Horizon = lead time + 2 bulan. Kekurangan = Stok awal + OS PO − Total pemakaian horizon. Stok pengaman = 1 bulan pemakaian; batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`;
+    const title = `<div class="pr-lamp-h"><b>Lampiran Perhitungan PR Lead Time Panjang</b> · ${esc(g.kodePr)}${at ? ` · dihitung ${esc(at)}` : ''}</div><p class="lp-how">Kebutuhan = Plan untuk bulan yang sudah ada plan (bulan berjalan: MO + sisa Plan); bulan lain = rata-rata SO CSL (Personal Care + Beauty) 6 bulan penuh sebelum tanggal mulai × material per pcs (BoM aktif). Horizon = lead time + 1 bulan. Kekurangan = Stok awal + OS PO − Total pemakaian horizon. Stok pengaman = 1 bulan pemakaian; batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`;
     return print ? `<section class="pr-lamp-page pr-st-page pr-hit-page lp-print">${title}${blk}</section>` : `${title}${blk}`;
   }
   /* ---------- Control Material (menu Purchase Request) ----------
@@ -8842,7 +8857,7 @@
       body: `<div class="form-grid"><label class="field"><span>Kode material *</span><input name="kode" value="${esc(x.kode)}" list="ltMat" required autocomplete="off"${i >= 0 ? ' readonly' : ''}><small class="muted" id="ltNm">${esc((MRP.master.get(x.kode) || {}).name || '')}</small></label>
         <label class="field"><span>Lead time (bulan) *</span><input name="lt" type="number" step="0.5" min="0.5" value="${x.lt}" required></label>
         <label class="field full"><span>Catatan</span><input name="cat" value="${esc(x.cat)}" placeholder="mis. supplier / negara asal"></label></div><datalist id="ltMat">${opts}</datalist>
-        <p class="hint">Horizon kebutuhan = lead time + 2 bulan. Stok pengaman = 1 bulan pemakaian. Batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`,
+        <p class="hint">Horizon kebutuhan = lead time + 1 bulan; bulan yang sudah ada Plan memakai Plan, bulan lain rata-rata SO. Stok pengaman = 1 bulan pemakaian. Batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`,
       onSubmit: async (fd) => {
         const kode = String(fd.kode || '').trim(), lt = Number(fd.lt);
         if (!MRP.master.has(kode)) throw new Error(`Kode ${kode || '–'} tidak ada di Daftar Material.`);
@@ -9997,7 +10012,7 @@
       ${os.sort((a, b) => (/^Telat/.test(b.x.status) ? 1 : 0) - (/^Telat/.test(a.x.status) ? 1 : 0)).map(({ r, x }) => `<tr><td><b>${esc(r.kode)}</b></td><td>${esc(x.po)}</td><td>${esc(x.supplier)}</td><td class="num">${prNumTxt(x.sisa)} ${esc(x.uom)}</td><td>${esc(x.jadwal || '–').replace(/; /g, '<br>')}</td><td${/^Telat/.test(x.status) ? ' class="pr-st-late"' : ''}>${esc(x.status)}</td></tr>`).join('')}</tbody></table>` : '<p>Tidak ada PO gantung untuk material di PR ini.</p>'}</section>`;
     // Penggunaan material: 3 produk pemakai terbesar per material
     const use = PRF.noUse ? '' : `<section class="pr-lamp-page pr-st-page lp-print lp-rk lp-rk-cont"><div class="pr-lamp-h"><b>Lampiran Penggunaan Material</b> · ${esc(g.kodePr)}</div><table class="pr-st-t lp-rk-t"><thead><tr><th>Kode</th><th>Nama</th><th>Produk pemakai terbesar (bagian dari kebutuhan)</th><th class="num">Setara Sell In<br>per bulan</th></tr></thead><tbody>
-      ${DD.map(({ r, d }) => { const isLt = d && d.v === 'lt', U = isLt ? { rows: d.rows || [] } : d && d.use, L = U && U.rows ? U.rows.filter((x) => x.need > 0).sort((a, b) => b.need - a.need) : []; const tot = L.reduce((t, x) => t + x.need, 0), set = isLt ? Number(d.use) || 0 : U && U.rows ? U.rows.reduce((t, x) => t + (x.setara || 0), 0) : 0;
+      ${DD.map(({ r, d }) => { const isLt = d && d.v === 'lt', U = isLt ? { rows: (d.rows || []).map((x) => Object.assign({}, x, { need: x.needM !== undefined ? x.needM : x.need })) } : d && d.use, L = U && U.rows ? U.rows.filter((x) => x.need > 0).sort((a, b) => b.need - a.need) : []; const tot = L.reduce((t, x) => t + x.need, 0), set = isLt ? Number(d.use) || 0 : U && U.rows ? U.rows.reduce((t, x) => t + (x.setara || 0), 0) : 0;
         return `<tr><td><b>${esc(r.kode)}</b></td><td>${esc((d && d.nama) || r.nama)}</td><td>${L.length ? L.slice(0, 3).map((x) => `${esc(x.sku)} ${esc(String(x.name || '').slice(0, 40))} <b>${tot ? Math.round((x.need / tot) * 100) : 0}%</b>`).join('<br>') + (L.length > 3 ? `<br><span class="muted">+${L.length - 3} produk lain</span>` : '') : '<span class="muted">Tidak ada kebutuhan di rentang ini</span>'}</td><td class="num">${set ? prNumTxt(R3(set)) + ' ' + esc((d && d.uom) || '') : '–'}</td></tr>`; }).join('')}</tbody></table>
       <p class="lp-rk-how">Setara Sell In = rata-rata Sell In 3 bulan terakhir × pemakaian per pcs (perkiraan pemakaian material per bulan mengikuti penjualan).</p></section>`;
     return (PRF.noHt ? '' : hit) + st + use;
