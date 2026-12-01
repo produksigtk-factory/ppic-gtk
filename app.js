@@ -8269,7 +8269,7 @@
       const pF = (() => {
         const x = needF.get(code), q = x ? x.q : 0, avail = stokT - (d.gantung || 0) + d.ospo;
         if (!(q > 1e-9)) return { q: 0, avail, sisa: null, habis: '', batas: '', st: null, src: x ? x.src : null };
-        const sisaF = avail - q, m0 = cur + '-01', start = tm > m0 ? tm : m0, days = ltDiff(endCur, m0) + 1, rate = q / days;
+        const sisaF = avail - q, m0 = cur + '-01', start = B.tm > m0 ? B.tm : m0, days = ltDiff(endCur, m0) + 1, rate = q / days;
         const habis = sisaF < -1e-9 ? ltAddDays(start, Math.max(0, Math.floor(avail / rate))) : ltAddDays(endCur, (sisaF / q) * 30);
         const batas = ltAddDays(habis, -LT.d);
         return { q, avail, sisa: sisaF, doi: sisaF / q, habis, batas, st: stOf(batas), src: x.src, fromOld: x.fromOld };
