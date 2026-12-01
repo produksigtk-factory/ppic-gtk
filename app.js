@@ -7766,7 +7766,7 @@
     const codesS = new Set([...B.M.keys(), ...(P.subs || []).filter((x) => x.aktif).map((x) => x.baru)]);
     codesS.forEach((code) => {
       if (isFg(code) || kfIsEk(code) || subNewOf(code)) return;   // material lama (sudah diganti) tidak diusulkan; kebutuhannya ikut material baru
-      const c = prCalc(code, 'all', [], { pool: true }); if (!c) return;
+      const c = prCalc(code, 'all', [], { pool: true, h2: true }); if (!c) return;
       const i = c.cols.findIndex((x) => x.sal < -1e-9); if (i < 0) return;
       const m = MRP.master.get(code) || {};
       L.push({ code, name: c.nama || m.name || code, kat: m.kat || '', uom: c.uom, firstShort: i, firstLbl: c.cols[i].lf || c.cols[i].l, short: -c.deep, g: grp(m.kat) });
@@ -9335,11 +9335,16 @@
     // Formulir PR: satu kolom tambalan untuk bulan pertama yang belum ada plan (opt.patch = { bulan, q, lbl })
     const PT = opt && opt.patch && opt.patch.bulan ? opt.patch : null;
     let { cols: C0, n, end, colOfDate } = B;
+    const cod = () => (d) => { if (!d) return -1; for (let i = 0; i < n; i++) if (d >= C0[i].d && d <= C0[i].de) return i; return d < C0[0].d ? -2 : -3; };
+    // PR (bukan LT Panjang): hanya bulan berjalan + bulan depan (kolom bulan sesudahnya dibuang; urutan kolom tetap jadi indeks sama)
+    if (opt && (opt.h2 || 'patch' in opt)) {
+      const lim = addMonth(B.cur, 1), k = C0.findIndex((c) => c.bulan > lim);
+      if (k > 0) { C0 = C0.slice(0, k); n = k; end = C0[k - 1].de; colOfDate = cod(); }
+    }
     if (PT) {
       const L = (P.monthWeeks && P.monthWeeks.get(PT.bulan)) || [], pd = L.length ? L[0].start : PT.bulan + '-01', pde = L.length ? L[L.length - 1].end : `${PT.bulan}-${String(ltDays(PT.bulan)).padStart(2, '0')}`;
-      C0 = C0.concat({ kind: 'p', bulan: PT.bulan, d: pd > B.end ? pd : ltAddDays(B.end, 1), de: pde, l: `${monShort(PT.bulan)} ${PT.bulan.slice(2, 4)}*`, lf: `${monLabel(PT.bulan)} (${PT.lbl})` });
-      n = C0.length; end = pde > B.end ? pde : B.end;
-      colOfDate = (d) => { if (!d) return -1; for (let i = 0; i < n; i++) if (d >= C0[i].d && d <= C0[i].de) return i; return d < C0[0].d ? -2 : -3; };
+      C0 = C0.concat({ kind: 'p', bulan: PT.bulan, d: pd > end ? pd : ltAddDays(end, 1), de: pde, l: `${monShort(PT.bulan)} ${PT.bulan.slice(2, 4)}*`, lf: `${monLabel(PT.bulan)} (${PT.lbl})` });
+      n = C0.length; end = pde > end ? pde : end; colOfDate = cod();
     }
     const m = MRP.master.get(kode) || {};
     const sh = (P.stockHist || new Map()).get(d0), st = sh ? sh.get(kode) : null;
