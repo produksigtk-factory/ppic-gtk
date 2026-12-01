@@ -8281,33 +8281,33 @@
   // Kolom Control Material: v = tampil di Ringkas juga; sort = kunci sortir
   const CTL_COLS = [
     { g: 'Stok s/d tanggal aktif', c: [
-      { h: 'Stok Awal<small>upload terakhir</small>', num: 1, f: (r, F) => F.n(r.awal) },
-      { h: 'MO lewat', num: 1, f: (r, F) => F.neg(r.moPast) },
-      { h: 'Incoming', num: 1, f: (r, F) => F.pos(r.inc) },
-      { h: 'ADD/FOH/RS', num: 1, f: (r, F) => F.neg(r.addPast) + (r.koreksi ? `<small>koreksi ${r.koreksi > 0 ? '+' : ''}${fq(r.koreksi)}</small>` : '') },
-      { h: 'Stok Terkini', num: 1, v: 1, sort: 'stokT', cls: 'ctl-stk', f: (r) => `<b class="${r.stokT < -1e-9 ? 'pl-bad' : ''}">${fq(r.stokT)}</b>` },
-      { h: 'Stok Gantung', num: 1, f: (r, F) => F.neg(r.gantung) }] },
+      { key: 'awal', h: 'Stok Awal<small>upload terakhir</small>', num: 1, f: (r, F) => F.n(r.awal) },
+      { key: 'moPast', h: 'MO lewat', num: 1, f: (r, F) => F.neg(r.moPast) },
+      { key: 'inc', h: 'Incoming', num: 1, f: (r, F) => F.pos(r.inc) },
+      { key: 'addPast', h: 'ADD/FOH/RS', num: 1, f: (r, F) => F.neg(r.addPast) + (r.koreksi ? `<small>koreksi ${r.koreksi > 0 ? '+' : ''}${fq(r.koreksi)}</small>` : '') },
+      { key: 'stokT', h: 'Stok Terkini', num: 1, v: 1, sort: 'stokT', cls: 'ctl-stk', f: (r) => `<b class="${r.stokT < -1e-9 ? 'pl-bad' : ''}">${fq(r.stokT)}</b>` },
+      { key: 'gantung', h: 'Stok Gantung', num: 1, f: (r, F) => F.neg(r.gantung) }] },
     { g: 'Sesudah tanggal aktif s/d akhir bulan aktif', c: [
-      { h: 'MO belum lewat', num: 1, f: (r, F) => F.neg(r.moFut) },
-      { h: 'Sisa plan tanpa MO', num: 1, f: (r, F) => F.neg(r.planCur) },
-      { h: 'ADD mendatang', num: 1, f: (r, F) => F.neg(r.addFut) },
-      { h: 'OS PO', num: 1, v: 1, sort: 'ospo', f: (r, F) => F.pos(r.ospo) + (r.poLate + r.poNone > 1e-9 ? `<small class="ctl-warn" title="Telat ${fq(r.poLate)} · tanpa jadwal ${fq(r.poNone)} — belum tentu datang">⚠ ${fq(r.poLate + r.poNone)} telat/tanpa jadwal</small>` : '') },
-      { h: 'Sisa', num: 1, v: 1, sort: 'sisa', cls: 'ctl-sisa', f: (r) => `<b class="${r.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.sisa)}</b>` }] },
+      { key: 'moFut', h: 'MO belum lewat', num: 1, f: (r, F) => F.neg(r.moFut) },
+      { key: 'planCur', h: 'Sisa plan tanpa MO', num: 1, f: (r, F) => F.neg(r.planCur) },
+      { key: 'addFut', h: 'ADD mendatang', num: 1, f: (r, F) => F.neg(r.addFut) },
+      { key: 'ospo', h: 'OS PO', num: 1, v: 1, sort: 'ospo', f: (r, F) => F.pos(r.ospo) + (r.poLate + r.poNone > 1e-9 ? `<small class="ctl-warn" title="Telat ${fq(r.poLate)} · tanpa jadwal ${fq(r.poNone)} — belum tentu datang">⚠ ${fq(r.poLate + r.poNone)} telat/tanpa jadwal</small>` : '') },
+      { key: 'sisa', h: 'Sisa', num: 1, v: 1, sort: 'sisa', cls: 'ctl-sisa', f: (r) => `<b class="${r.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.sisa)}</b>` }] },
     { g: 'Plan bulan aktif', c: [
-      { h: 'Habis / batas', v: 1, sort: 'pbatas', f: (r, F) => (r.pP.habis ? `habis ${F.dt(r.pP.habis)}<small>batas ${F.dt(r.pP.batas)}</small>${F.st(r.pP.st)}` : '<span class="muted">cukup s/d akhir bulan</span>') }] },
+      { key: 'plan', h: 'Habis / batas', v: 1, sort: 'pbatas', f: (r, F) => (r.pP.habis ? `habis ${F.dt(r.pP.habis)}<small>batas ${F.dt(r.pP.batas)}</small>${F.st(r.pP.st)}` : '<span class="muted">cukup s/d akhir bulan</span>') }] },
     { g: 'Rata-rata Sell In (SO) × BoM', k: 's', c: [
-      { h: 'Kebutuhan /bln', num: 1, v: 1, sort: 'sq', f: (r, F) => F.q(r.pS) },
-      { h: 'DOI', num: 1, v: 1, sort: 'sdoi', f: (r, F) => F.doi(r.pS) },
-      { h: 'Habis', f: (r, F) => F.dt(r.pS.habis) },
-      { h: 'Batas buka PO', v: 1, sort: 'sbatas', f: (r, F) => (r.pS.q > 0 ? F.dt(r.pS.batas) + F.st(r.pS.st) : '') }] },
+      { key: 's', h: 'Kebutuhan /bln', num: 1, v: 1, sort: 'sq', f: (r, F) => F.q(r.pS) },
+      { key: 's', h: 'DOI', num: 1, v: 1, sort: 'sdoi', f: (r, F) => F.doi(r.pS) },
+      { key: 's', h: 'Habis', f: (r, F) => F.dt(r.pS.habis) },
+      { key: 's', h: 'Batas buka PO', v: 1, sort: 'sbatas', f: (r, F) => (r.pS.q > 0 ? F.dt(r.pS.batas) + F.st(r.pS.st) : '') }] },
     { g: 'Forecast × BoM', k: 'f', c: [
-      { h: 'Kebutuhan /bln', num: 1, v: 1, sort: 'fq', f: (r, F) => F.q(r.pF, 1) },
-      { h: 'DOI', num: 1, v: 1, sort: 'fdoi', f: (r, F) => F.doi(r.pF, 1) },
-      { h: 'Habis', f: (r, F) => F.dt(r.pF.habis) },
-      { h: 'Batas buka PO', v: 1, sort: 'fbatas', f: (r, F) => (r.pF.q > 0 ? F.dt(r.pF.batas) + F.st(r.pF.st) : '') }] },
+      { key: 'f', h: 'Kebutuhan /bln', num: 1, v: 1, sort: 'fq', f: (r, F) => F.q(r.pF, 1) },
+      { key: 'f', h: 'DOI', num: 1, v: 1, sort: 'fdoi', f: (r, F) => F.doi(r.pF, 1) },
+      { key: 'f', h: 'Habis', f: (r, F) => F.dt(r.pF.habis) },
+      { key: 'f', h: 'Batas buka PO', v: 1, sort: 'fbatas', f: (r, F) => (r.pF.q > 0 ? F.dt(r.pF.batas) + F.st(r.pF.st) : '') }] },
     { g: '', c: [
-      { h: 'Lead time', num: 1, v: 1, sort: 'lt', f: (r) => (r.LT.lt ? `${nf.format(r.LT.bln)} bln` : `${r.LT.d} hr`) },
-      { h: 'Status', v: 1, sort: 'st', f: (r, F) => F.st(r.st) }] },
+      { key: 'lt', h: 'Lead time', num: 1, v: 1, sort: 'lt', f: (r) => (r.LT.lt ? `${nf.format(r.LT.bln)} bln` : `${r.LT.d} hr`) },
+      { key: 'status', h: 'Status', v: 1, sort: 'st', f: (r, F) => F.st(r.st) }] },
   ];
   const CTL_RANK = { late: 0, exp: 1, now: 2, soon: 3, ok: 4 };
   const ctlKey = (r, k) => {
@@ -8352,9 +8352,58 @@
     $('ctlInfo').innerHTML = `Per tanggal aktif <b>${esc(fmtDate(R.tgl))}</b> · bulan aktif <b>${esc(monLabel(R.cur))}</b> (s/d ${esc(fmtDate(R.endCur))}) · stok upload ${esc(fmtDate(R.B.d0))} · data PO ${esc((state.lastUpload && (state.lastUpload.detTime || state.lastUpload.time)) || '–')}. Rata-rata Sell In ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))} (${R.ms.length} bulan)${CTL.lastSo ? `, SO terakhir ${esc(fmtDate(CTL.lastSo))}` : ''}. Forecast ${esc(monLabel(CTL.fm))}. Lead time: LT Panjang sesuai menu Material LT, lainnya ${CTL_LT_DEF} hari. <b>${nf.format(rows.length)}</b> material ditampilkan.${(CTL.soErr || []).length ? ` <span class="pl-bad">${esc(CTL.soErr.join('; '))}</span>` : ''}`;
     $('ctlRows').innerHTML = rows.slice(0, 600).map((r, i) => `<tr class="row ctl-r-${r.st}" data-ci="${i}" tabindex="0">
       <td class="pl-sticky pl-c1"><b class="mono">${esc(r.code)}</b> <span class="pj-uom">${esc(r.uom)}</span>${r.LT.lt ? '<span class="ctl-lt">LT Panjang</span>' : ''}<small>${esc(r.name)}</small>${subBadge(r.code, r.d.subIn, r.d.subOut, fq)}</td>
-      ${groups.map((g) => g.c.map((c, j) => `<td class="${c.num ? 'num ' : ''}${j === 0 ? 'm-start ' : ''}${c.cls || ''}">${c.f(r, F)}</td>`).join('')).join('')}</tr>`).join('')
+      ${groups.map((g) => g.c.map((c, j) => `<td class="${c.num ? 'num ' : ''}${j === 0 ? 'm-start ' : ''}${c.cls || ''} ctl-c" data-cf="${c.key}" title="Klik untuk lihat sumber angka">${c.f(r, F)}</td>`).join('')).join('')}</tr>`).join('')
       || `<tr class="empty"><td colspan="30">Tidak ada material yang cocok dengan filter. <button type="button" class="btn-link" id="ctlReset">Hapus semua filter</button></td></tr>`;
     $('ctlMore').textContent = rows.length > 600 ? `Menampilkan 600 dari ${nf.format(rows.length)} material — persempit dengan pencarian / filter.` : '';
+  }
+  // Sumber angka per sel Control Material
+  function ctlSrc(r, f) {
+    if (f === 's' || f === 'f' || f === 'status') { ctlDetail(r, f); return; }
+    const B = CTL.data.B, o = B.M.get(r.code), u = esc(r.uom), tgl = CTL.data.tgl, d0 = B.d0;
+    const tbl = (head, rows, tot) => rows.length ? `<table class="po-table pl-mini"><thead><tr>${head.map((h, i) => `<th${i >= head.length - 1 ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((x) => `<tr>${x.map((v, i) => `<td${i >= x.length - 1 ? ' class="num"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody>${tot !== undefined ? `<tfoot><tr><td colspan="${head.length - 1}"><b>Total</b></td><td class="num"><b>${fq(tot)}</b></td></tr></tfoot>` : ''}</table>` : '<p class="muted">Tidak ada.</p>';
+    const kf = (no) => P.konf.get(no) || {};
+    const wI = B.cols.map((c, i) => i).filter((i) => B.cols[i].kind === 'w' && B.cols[i].bulan === CTL.data.cur);
+    let title = '', body = '';
+    if (f === 'awal') {
+      const x = ((P.stockHist || new Map()).get(d0) || new Map()).get(r.code);
+      title = 'Stok Awal'; body = `<p>Stok upload per <b>${esc(fmtDate(d0))}</b> (${esc(P.stockSrc || 'upload stok RM/PM')}): <b>${fq(x ? x.qty : 0)}</b> ${u}.${x ? '' : ' Kode ini tidak ada di file stok (dianggap 0).'}</p>`;
+    } else if (f === 'moPast' || f === 'moFut') {
+      const past = f === 'moPast', L = (o ? o.mos : []).filter((m) => !!m.past === past);
+      title = past ? `MO lewat (${fmtDate(d0)} – ${fmtDate(tgl)})` : `MO belum lewat (sesudah ${fmtDate(tgl)})`;
+      body = `<p>Pemakaian ${esc(r.code)} dari MO di Plotting Harian${past ? ' yang tanggal produksinya sejak tanggal stok s/d tanggal aktif (memotong stok)' : ' yang tanggal produksinya sesudah tanggal aktif'}.</p>`
+        + tbl(['MO', 'Tgl produksi', 'SKU', `Pemakaian ${u}`], L.map((m) => [esc(m.ref), esc(kf(m.ref).tgl ? fmtDate(kf(m.ref).tgl) : 'belum bertanggal'), `${esc(m.sku)} <small>${esc(((P.skus.get(m.sku) || MRP.master.get(m.sku) || {}).name) || '')}</small>`, fq(m.q)]), L.reduce((t, m) => t + m.q, 0));
+    } else if (f === 'inc') {
+      const L = (P.incK || []).filter((x) => x.code === r.code && (x.datang || x.tgl) >= d0 && (x.datang || x.tgl) <= tgl && x.datang);
+      title = 'Incoming sudah datang'; body = `<p>Kedatangan yang dikonfirmasi "sudah datang" sejak tanggal stok ${esc(fmtDate(d0))} s/d ${esc(fmtDate(tgl))}.</p>` + tbl(['No PO', 'Jadwal ke', 'Tgl datang', `Qty ${u}`], L.map((x) => [esc(x.po), esc(x.ke), esc(fmtDate(x.datang)), fq(x.qty)]), L.reduce((t, x) => t + x.qty, 0));
+    } else if (f === 'addPast' || f === 'addFut') {
+      const past = f === 'addPast', L = (P.kurang || []).filter((x) => x.code === r.code && x.tgl && (past ? x.tgl >= d0 && x.tgl <= tgl : x.tgl > tgl && wI.some((i) => x.tgl >= B.cols[i].d && x.tgl <= B.cols[i].de)));
+      const K = past ? (P.adj || []).filter((a) => a.code === r.code && a.date >= d0) : [];
+      title = past ? 'ADD/FOH/RS s/d tanggal aktif' : 'ADD/FOH/RS mendatang (bulan aktif)';
+      body = tbl(['Tanggal', 'Keterangan', `Qty ${u}`], L.map((x) => [esc(fmtDate(x.tgl)), esc(x.ket || ''), fq(x.qty)]), L.reduce((t, x) => t + x.qty, 0))
+        + (K.length ? `<h4>Koreksi stok</h4>` + tbl(['Tanggal', 'Catatan', `Qty ${u}`], K.map((a) => [esc(fmtDate(a.date)), esc(a.note || ''), fq(a.qty)]), K.reduce((t, a) => t + a.qty, 0)) : '');
+    } else if (f === 'stokT') {
+      title = 'Stok Terkini'; body = `<p>Stok Awal ${fq(r.awal)}${r.koreksi ? ` ${r.koreksi > 0 ? '+' : '−'} koreksi ${fq(Math.abs(r.koreksi))}` : ''} − MO lewat ${fq(r.moPast)} + incoming datang ${fq(r.inc)} − ADD/FOH/RS ${fq(r.addPast)} = <b>${fq(r.stokT)}</b> ${u} per ${esc(fmtDate(tgl))}. Klik angka masing-masing kolom untuk rinciannya.</p>`;
+    } else if (f === 'gantung') {
+      title = 'Stok Gantung'; body = `<p>Stok gantung per ${esc(fmtDate(P.gantungDate || ''))} (${esc(P.gantungSrc || 'upload stok gantung')}): <b>${fq(r.gantung)}</b> ${u}.</p>`;
+    } else if (f === 'planCur') {
+      const L = []; if (o) o.skuW.forEach((arr, sku) => { const tot = wI.reduce((t, i) => t + (arr[i] || 0), 0) - o.mos.filter((m) => !m.past && m.sku === sku && wI.includes(m.i)).reduce((t, m) => t + m.q, 0); if (tot > 1e-9) L.push([sku, tot]); });
+      L.sort((a, b) => b[1] - a[1]);
+      title = `Sisa plan ${monLabel(CTL.data.cur)} tanpa MO`; body = `<p>Plan bulan aktif yang belum ada MO-nya, dibagi ke sisa hari bulan aktif sesudah ${esc(fmtDate(tgl))} (sesudah aturan material pengganti).</p>` + tbl(['SKU', 'Nama', `Kebutuhan ${u}`], L.map(([k, v]) => [esc(k), esc(((P.skus.get(k) || MRP.master.get(k) || {}).name) || ''), fq(v)]), L.reduce((t, x) => t + x[1], 0));
+    } else if (f === 'ospo') {
+      const L = []; poRowsOf(r.code).forEach((x) => { let left = x.sisa; (x.sched || []).filter((sc) => sc.status !== 'Done').sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : 1)).forEach((sc) => { const q = Math.min(left, Math.max(0, (Number(sc.qty) || 0) - (Number(sc.rec) || 0))); if (!(q > 0)) return; left -= q; L.push([esc(x.po), esc(x.supplier || x.sup || ''), sc.date ? esc(fmtDate(sc.date)) + (sc.date < tgl ? ' <b class="ctl-warn">⚠ telat</b>' : '') : '<b class="ctl-warn">⚠ tanpa jadwal</b>', q]); }); if (left > 1e-9) L.push([esc(x.po), esc(x.supplier || x.sup || ''), '<b class="ctl-warn">⚠ tanpa jadwal</b>', left]); });
+      title = 'OS PO'; body = `<p>Semua PO yang masih terbuka (data PO ${esc((state.lastUpload && (state.lastUpload.detTime || state.lastUpload.time)) || '–')}). Tanda ⚠ = telat / tanpa jadwal, belum tentu datang.</p>` + tbl(['No PO', 'Supplier', 'Jadwal', `Sisa ${u}`], L.map((x) => [x[0], x[1], x[2], fq(x[3])]), L.reduce((t, x) => t + x[3], 0));
+    } else if (f === 'sisa') {
+      title = 'Sisa'; body = `<p>Stok Terkini ${fq(r.stokT)} − Stok Gantung ${fq(r.gantung)} − MO belum lewat ${fq(r.moFut)} − sisa plan tanpa MO ${fq(r.planCur)} − ADD mendatang ${fq(r.addFut)} + OS PO ${fq(r.ospo)} = <b>${fq(r.sisa)}</b> ${u} — perkiraan stok di akhir ${esc(monLabel(CTL.data.cur))} kalau plan berjalan dan semua PO datang.</p>`;
+    } else if (f === 'plan') {
+      let run = r.stokT - r.gantung + r.poLate + r.poNone; const L = wI.map((i) => { const c = r.d.cols[i], out = (o ? o.w[i] : 0) + (c ? c.add : 0), inn = c ? c.poS : 0; run += inn - out; return [esc(B.cols[i].l), fq(inn), fq(out), `<b class="${run < -1e-9 ? 'pl-bad' : ''}">${fq(run)}</b>`]; });
+      title = `Plan ${monLabel(CTL.data.cur)}: saldo per week`;
+      body = `<p>Saldo awal = Stok Terkini − gantung + PO telat/tanpa jadwal ${fq(r.poLate + r.poNone)} (dianggap ada, ⚠ belum tentu datang) = ${fq(r.stokT - r.gantung + r.poLate + r.poNone)}. ${r.pP.habis ? `Saldo minus mulai ±<b>${esc(fmtDate(r.pP.habis))}</b>; batas buka PO = habis − lead time ${r.LT.d} hari = <b>${esc(fmtDate(r.pP.batas))}</b>.${r.pP.st === 'exp' ? ' OS PO cukup sampai akhir bulan, jadi yang perlu adalah <b>mempercepat / follow up PO</b>.' : ''}` : 'Cukup sampai akhir bulan aktif.'}</p>`
+        + `<table class="po-table pl-mini"><thead><tr><th>Week</th><th class="num">+ PO terjadwal</th><th class="num">− Kebutuhan (MO + plan + ADD)</th><th class="num">Saldo</th></tr></thead><tbody>${L.map((x) => `<tr>${x.map((v, i) => `<td${i ? ' class="num"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    } else if (f === 'lt') {
+      title = 'Lead time'; body = r.LT.lt ? `<p>${esc(r.code)} terdaftar di <b>Material LT Panjang</b> dengan lead time ${nf.format(r.LT.bln)} bulan (${r.LT.d} hari). Ubah di menu Material LT &amp; Saran PO.</p>` : `<p>Material ini tidak terdaftar di LT Panjang, jadi lead time dipukul rata <b>${CTL_LT_DEF} hari</b>.</p>`;
+    }
+    openDialog({ title: `${r.code} · ${title}`, ok: 'Tutup', cancel: false, wide: true, body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)}</p>${body}<p><button type="button" class="btn-link" data-ctlall="1">Lihat rincian lengkap material ini</button></p>` });
+    const a = document.querySelector('[data-ctlall]'); if (a) a.addEventListener('click', () => setTimeout(() => ctlDetail(r), 0));
   }
   function ctlDetail(r) {
     const lst = (p, lbl) => {
@@ -8412,7 +8461,7 @@
     $('ctlView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; CTL.view = b.dataset.v; rp(); const w = $('ctlTable').closest('.table-wrap'); if (w) w.scrollLeft = 0; });
     $('ctlHead').addEventListener('click', (e) => { const th = e.target.closest('[data-sort]'); if (!th) return; const k = th.dataset.sort; CTL.sort = CTL.sort.k === k ? { k, dir: -CTL.sort.dir } : { k, dir: ['ospo', 'stokT', 'sq', 'fq', 'lt'].includes(k) ? -1 : 1 }; rp(); });
     $('view-pr-control').addEventListener('click', (e) => { if (e.target.id !== 'ctlReset') return; Object.assign(CTL, { q: '', grp: '', kat: '', st: '', ltOnly: false, poWarn: false, subOnly: false }); $('ctlQ').value = ''; $('ctlGrp').value = ''; ['ctlLtOnly', 'ctlPoWarn', 'ctlSubOnly'].forEach((id) => { $(id).checked = false; }); rp(); });
-    $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
+    $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (!tr) return; const td = e.target.closest('[data-cf]'), r = CTL.vis[Number(tr.dataset.ci)]; if (td) ctlSrc(r, td.dataset.cf); else ctlDetail(r); });
     $('ctlRows').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
     $('ctlXls').addEventListener('click', ctlExport);
     $('ctlGab').addEventListener('click', ctlGabungDialog);

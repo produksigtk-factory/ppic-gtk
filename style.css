@@ -2483,3 +2483,4 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .ctl-b.ctl-exp { background: #e6effc; color: #1d4f9c; }
 .ctl-kpi.ctl-exp b { color: #1d4f9c; }
 .ctl-table tr.ctl-r-exp td.pl-c1 { box-shadow: inset 3px 0 0 #3f7fd9; }
+.ctl-table td.ctl-c:hover { background: #eef5f1; box-shadow: inset 0 -2px 0 var(--brand); }
