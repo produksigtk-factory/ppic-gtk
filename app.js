@@ -8085,12 +8085,8 @@
       } });
   }
   const PL_ST = { late: ['Terlambat', 'ctl-late'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], later: ['Belum mendesak', 'ctl-ok'], exp: ['Percepat PO', 'ctl-exp'] };
-  function perluCalc() {
-    const B = stkBase(), today = B.today, D = {}, R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
-    const pm = prPatchMonth(), ms = prRange(D);
-    const codes = new Set(B.M.keys());
-    if (pm && CTL.so && CTL.fct) { const N = ctlNeeds(ms, pm); N.needF.forEach((o, c) => codes.add(c)); N.needS.forEach((o, c) => codes.add(c)); }
-    // PR dalam proses: PR aktif yang belum terlihat di OS PO
+  // PR dalam proses: PR aktif yang belum terlihat di OS PO (belum ada No PO, atau No PO belum ada di data PO)
+  function prpMap() {
     const poSeen = new Set((state.rows || []).map((x) => x.po + '|' + x.code)), PRP = new Map();
     (state.prAll || []).forEach((x) => {
       if (x.status === 'Batal') return;
@@ -8098,21 +8094,36 @@
       const pos = (x.pos || []).filter(Boolean); if (pos.length && pos.some((po) => poSeen.has(po + '|' + k))) return;
       let o = PRP.get(k); if (!o) { o = { q: 0, list: [], det: [] }; PRP.set(k, o); } o.q += q; o.list.push(x.kodePr); o.det.push({ kodePr: x.kodePr, tanggal: x.tanggal, q, pos, kirim: x.kirim || '' });
     });
-    const out = [];
+    return PRP;
+  }
+  /* Hitungan buka PO satu material (sama untuk Perlu Buka PO, Control Material mode Plan, Formulir PR):
+     bulan berjalan + bulan depan (tambalan bila belum ada plan); saldo per week tanpa PO telat / tanpa jadwal.
+     st: late / now / soon / later (perlu buka PO), exp (OS PO cukup tapi telat → percepat), pr (tertutup PR dalam proses), ok (cukup) */
+  function perluOne(code, PRP, D, today) {
+    const R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
+    const pt = prPatch(code, 'auto', D), c = prCalc(code, 'all', [], { pool: true, patch: pt.wait || pt.none ? null : pt }); if (!c) return null;
+    const kurang0 = Math.max(0, -c.kurang), prp = PRP.get(code), prq = prp ? prp.q : 0, saran = R3(Math.max(0, kurang0 - prq));
+    const ni = c.cols.findIndex((x) => x.sal < -1e-9);
+    let st, batas = '', minus = '', minusD = '';
+    if (ni >= 0) { minus = c.cols[ni].l; minusD = c.cols[ni].d; batas = ltAddDays(c.cols[ni].d, -CTL_LT_DEF); }
+    if (saran > 1e-9) { const dd = batas ? ltDiff(batas, today) : 999; st = dd < 0 ? 'late' : dd <= 7 ? 'now' : dd <= 30 ? 'soon' : 'later'; }
+    else if (kurang0 > 1e-9) st = 'pr';
+    else st = ni >= 0 ? 'exp' : 'ok';
+    const m = MRP.master.get(code) || {};
+    return { code, name: c.nama || m.name || code, uom: c.uom || m.uom || '', g: rmpmOf(code), jenis: m.kat || '', st, minus, minusD, batas, stok: c.stok, ospo: c.ospo, ln: R3(c.poLate + c.poNone),
+      butuh: R3(c.butuh + c.add), plan: R3(c.butuh - (pt.q || 0) + c.add), pt: pt.wait || pt.none ? null : pt, kurang: R3(kurang0), sisa: R3(c.kurang), prq, prl: prp ? prp.list : [], prd: prp ? prp.det : [], saran, c };
+  }
+  function perluCalc() {
+    const B = stkBase(), today = B.today, D = {};
+    const pm = prPatchMonth(), ms = prRange(D);
+    const codes = new Set(B.M.keys());
+    if (pm && CTL.so && CTL.fct) { const N = ctlNeeds(ms, pm); N.needF.forEach((o, c) => codes.add(c)); N.needS.forEach((o, c) => codes.add(c)); }
+    const PRP = prpMap(), out = [];
     codes.forEach((code) => {
       if (isFg(code) || kfIsEk(code) || MRP.byProduct.has(code) || subNewOf(code) || ctlLt(code).lt) return;
-      const g = rmpmOf(code); if (!g) return;
-      const pt = prPatch(code, 'auto', D), c = prCalc(code, 'all', [], { pool: true, patch: pt.wait || pt.none ? null : pt }); if (!c) return;
-      const kurang0 = Math.max(0, -c.kurang), prp = PRP.get(code), prq = prp ? prp.q : 0, saran = R3(Math.max(0, kurang0 - prq));
-      const ni = c.cols.findIndex((x) => x.sal < -1e-9);
-      if (!(saran > 1e-9) && (ni < 0 || kurang0 > 1e-9)) return;   // cukup, atau sudah tertutup PR dalam proses
-      let st, batas = '', minus = '';
-      if (ni >= 0) { minus = c.cols[ni].l; batas = ltAddDays(c.cols[ni].d, -CTL_LT_DEF); }
-      if (!(saran > 1e-9)) st = 'exp';
-      else { const dd = batas ? ltDiff(batas, today) : 999; st = dd < 0 ? 'late' : dd <= 7 ? 'now' : dd <= 30 ? 'soon' : 'later'; }
-      const m = MRP.master.get(code) || {};
-      out.push({ code, name: c.nama || m.name || code, uom: c.uom || m.uom || '', g, jenis: m.kat || '', st, minus, batas, stok: c.stok, ospo: c.ospo, ln: R3(c.poLate + c.poNone),
-        butuh: R3(c.butuh + c.add), plan: R3(c.butuh - (pt.q || 0) + c.add), pt: pt.wait || pt.none ? null : pt, kurang: R3(kurang0), prq, prl: prp ? prp.list : [], prd: prp ? prp.det : [], saran, c });
+      if (!rmpmOf(code)) return;
+      const r = perluOne(code, PRP, D, today); if (!r || r.st === 'ok' || r.st === 'pr') return;   // cukup, atau sudah tertutup PR dalam proses
+      out.push(r);
     });
     const rank = { late: 0, exp: 1, now: 2, soon: 3, later: 4 };
     out.sort((a, b) => rank[a.st] - rank[b.st] || String(a.batas || '9').localeCompare(String(b.batas || '9')) || a.code.localeCompare(b.code));
@@ -8565,7 +8576,7 @@
       const pos = (x.pos || []).filter(Boolean); if (pos.length && pos.some((po) => poSeen.has(po + '|' + k))) return;
       let o = PRP.get(k); if (!o) { o = { q: 0, list: [] }; PRP.set(k, o); } o.q += q; o.list.push({ kodePr: x.kodePr, tanggal: x.tanggal, q, pos });
     });
-    const rows = []; let ltSkip = 0;
+    const rows = []; let ltSkip = 0; const PRPL = prpMap(), DL = {};
     const stOf = (batas) => { if (!batas) return null; const d = ltDiff(batas, tgl); return d < 0 ? 'late' : d <= 7 ? 'now' : d <= 30 ? 'soon' : 'ok'; };
     codes.forEach((code) => {
       if (isFg(code) || kfIsEk(code) || MRP.byProduct.has(code)) return;
@@ -8605,26 +8616,28 @@
       })();
       // habis sebelum PO datang, padahal OS PO cukup sampai akhir bulan → yang perlu: percepat / follow up PO, bukan buka PO baru
       const pP = { habis: habisP, batas: habisP ? ltAddDays(habisP, -LT.d) : '', st: habisP ? (sisa >= -1e-9 && d.ospo > 1e-9 ? 'exp' : stOf(ltAddDays(habisP, -LT.d))) : 'ok' };
-      const rank = { late: 0, exp: 1, now: 2, soon: 3, pr: 4, ok: 5 };
-      let st = [pP.st, pS.st, pF.st].filter(Boolean).sort((a, b) => rank[a] - rank[b])[0] || 'ok';
+      const rank = { late: 0, exp: 1, now: 2, soon: 3, later: 4, pr: 5, ok: 6 };
+      let st = [pP.st, pS.st, pF.st].filter(Boolean).sort((a, b) => (rank[a] ?? 5) - (rank[b] ?? 5))[0] || 'ok';
       // Sudah di-PR: kalau qty PR dalam proses ditambahkan, statusnya menjadi Aman
       const prp = PRP.get(code) || null;
+      // Mode Plan = hitungan Perlu Buka PO (bulan berjalan + bulan depan; PO telat / tanpa jadwal tidak dihitung di saldo per week)
+      const pl = perluOne(code, PRPL, DL, tgl);
+      if (pl) { pP.habis = pl.minusD; pP.batas = pl.minusD ? pl.batas : ''; pP.st = pl.st === 'later' ? 'later' : pl.st; }
       if (prp) {
         const s2 = sisa + prp.q, alt = (N) => { const x = N.get(code), q = x ? x.q : 0; if (!(q > 1e-9)) return 'ok'; const h = s2 <= 0 ? endCur : ltAddDays(endCur, (s2 / q) * 30); return stOf(ltAddDays(h, -LT.d)); };
         const altP = habisP && minRun + prp.q < -1e-9 ? 'late' : 'ok';
         if (st !== 'ok' && [alt(needS), pF.q > 0 && pF.sisa + prp.q < -1e-9 ? 'late' : 'ok', altP].every((x) => x === 'ok')) st = 'pr';
-        if (pP.st !== 'ok' && altP === 'ok') pP.st = 'pr';
         if (pS.st && pS.st !== 'ok' && alt(needS) === 'ok') pS.st = 'pr';
         if (pF.st && pF.st !== 'ok' && pF.sisa + prp.q >= -1e-9) pF.st = 'pr';
       }
       const used = !!(o || needS.has(code) || needF.has(code));
       const m = MRP.master.get(code) || {};
       rows.push({ prp, code, name: d.nama || m.name || code, uom: d.uom || m.uom || '', g, kat: m.kat || '', awal: d.awal, stokDate: d.stokDate, moPast: d.pakaiPast || 0, inc: d.incPast || 0, add: (d.addPast || 0) - (d.koreksi || 0), koreksi: d.koreksi || 0, addPast: d.addPast || 0,
-        stokT, gantung: d.gantung || 0, moFut, planCur, addFut, ospo: d.ospo, poLate: d.poLate, poNone: d.poNone, sisa, pP, pS, pF, LT, st, used, d, sub: subEntries().has(code) });
+        stokT, gantung: d.gantung || 0, moFut, planCur, addFut, ospo: d.ospo, poLate: d.poLate, poNone: d.poNone, sisa, pP, pS, pF, LT, st, used, d, pl, sub: subEntries().has(code) });
     });
     return { rows, B, tgl, cur, endCur, ms, ltSkip };
   }
-  const CTL_ST = { late: ['Terlambat', 'ctl-late'], exp: ['Percepat PO', 'ctl-exp'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], pr: ['Sudah di-PR', 'ctl-pr'], ok: ['Aman', 'ctl-ok'], na: ['Tidak ada data', 'ctl-na'] };
+  const CTL_ST = { late: ['Terlambat', 'ctl-late'], exp: ['Percepat PO', 'ctl-exp'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], later: ['Belum mendesak', 'ctl-ok'], pr: ['Sudah di-PR', 'ctl-pr'], ok: ['Aman', 'ctl-ok'], na: ['Tidak ada data', 'ctl-na'] };
   async function renderCtl() {
     const box = $('ctlRows'); if (!box) return;
     paintCalcFlags();
@@ -8658,9 +8671,12 @@
   const ctlMode = () => (CTL.mode === 'so' ? { p: 'pS', lbl: `Rata-rata Sell In ${monShort(CTL.from)}–${monShort(CTL.to)}` } : CTL.mode === 'fct' ? { p: 'pF', lbl: `Forecast ${monShort(CTL.fm)}` } : { p: 'pP', lbl: '' });
   const ctlSt = (r) => { const M = ctlMode(); if (M.p === 'pP') return r.pP.st || 'ok'; const p = r[M.p]; return p.q > 0 ? p.st || 'ok' : 'na'; };
   function ctlCols() {
-    if (CTL.mode === 'plan') return CTL_BASE.concat(CTL_PLANCOLS, [CTL_SISA,
-      { key: 'plan', h: 'Habis tanggal', sort: 'pbatas', f: (r, F) => (r.pP.habis ? `<b class="pl-bad">${F.dt(r.pP.habis)}</b>` : '<span class="muted">cukup s/d akhir bulan</span>') },
-      { key: 'plan', h: 'Batas buka PO<small>habis − 21 hari</small>', f: (r, F) => (r.pP.habis ? F.dt(r.pP.batas) : '<span class="muted">–</span>') },
+    if (CTL.mode === 'plan') return CTL_BASE.concat(CTL_PLANCOLS, [
+      { key: 'pl:butuh', h: 'Kebutuhan bulan depan<small>Plan, atau tambalan bila belum ada plan</small>', num: 1, f: (r, F) => (r.pl ? F.neg(Math.max(0, r.pl.butuh - r.moFut - r.planCur - r.addFut)) + (r.pl.pt && r.pl.pt.q ? `<small>${esc(monShort(r.pl.pt.bulan))}* ${esc(r.pl.pt.lbl)}</small>` : '') : '–') },
+      { key: 'pl:kurang', h: 'Sisa s/d akhir bulan depan', num: 1, sort: 'sisa2', cls: 'ctl-sisa', f: (r) => (r.pl ? `<b class="${r.pl.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.pl.sisa)}</b>` : '–') },
+      { key: 'pl:saldo', h: 'Mulai minus<small>tanpa PO telat</small>', sort: 'pbatas', f: (r, F) => (r.pl && r.pl.minus ? `<b class="pl-bad">${esc(r.pl.minus)}</b>` : '<span class="muted">tidak minus</span>') },
+      { key: 'pl:saldo', h: 'Batas buka PO<small>mulai minus − 21 hari</small>', f: (r, F) => (r.pl && r.pl.batas ? F.dt(r.pl.batas) : '<span class="muted">–</span>') },
+      { key: 'pl:saran', h: 'Saran buka PO', num: 1, f: (r) => (r.pl && r.pl.saran > 1e-9 ? `<b>${fq(r.pl.saran)}</b>` : '<span class="muted">–</span>') },
       { key: 'status', h: 'Status', sort: 'st', f: (r, F) => F.st(ctlSt(r)) }]);
     if (CTL.mode === 'fct') return CTL_BASE.concat([
       { key: 'f', h: `Kebutuhan Forecast<small>${esc(monLabel(CTL.fm))} penuh × BoM</small>`, num: 1, sort: 'fq', f: (r, F) => F.q(r.pF, 1) },
@@ -8676,11 +8692,11 @@
       { key: k, h: 'Batas buka PO<small>habis − 21 hari</small>', f: (r, F) => (r[P0].q > 0 ? F.dt(r[P0].batas) : '') },
       { key: 'status', h: 'Status', sort: 'st', f: (r, F) => F.st(ctlSt(r)) }]);
   }
-  const CTL_RANK = { late: 0, exp: 1, now: 2, soon: 3, pr: 4, ok: 5, na: 6 };
+  const CTL_RANK = { late: 0, exp: 1, now: 2, soon: 3, later: 4, pr: 5, ok: 6, na: 7 };
   const ctlKey = (r, k) => {
     const minB = [r.pP.batas, r.pS.batas, r.pF.batas].filter(Boolean).sort()[0] || '9999';
     switch (k) {
-      case 'code': return r.code; case 'stokT': return r.stokT; case 'ospo': return r.ospo; case 'sisa': return r.sisa;
+      case 'code': return r.code; case 'stokT': return r.stokT; case 'ospo': return r.ospo; case 'sisa': return r.sisa; case 'sisa2': return r.pl ? r.pl.sisa : Infinity;
       case 'pbatas': return r.pP.batas || '9999'; case 'sq': return r.pS.q; case 'sdoi': return r.pS.q > 0 ? r.pS.doi : Infinity; case 'sbatas': return r.pS.batas || '9999';
       case 'fq': return r.pF.q; case 'fsisa': return r.pF.q > 0 ? r.pF.sisa : Infinity; case 'fdoi': return r.pF.q > 0 ? r.pF.doi : Infinity; case 'fbatas': return r.pF.batas || '9999';
       case 'lt': return r.LT.d; case 'prq': return r.prp ? r.prp.q : 0; default: { const M = ctlMode(), b = M.p === 'pP' ? r.pP.batas : r[M.p].batas; return CTL_RANK[ctlSt(r)] * 1e5 + (Date.parse(b || '9999-12-31') || 9e12) / 864e5 / 1e5; }
@@ -8701,10 +8717,10 @@
     const cnt = {}; base.forEach((r) => { const t = ctlSt(r); cnt[t] = (cnt[t] || 0) + 1; });
     document.querySelectorAll('#ctlMode [data-m]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === CTL.mode)));
     $('ctlPerSo').hidden = CTL.mode !== 'so'; $('ctlPerF').hidden = true;
-    $('ctlHow').innerHTML = CTL.mode === 'plan' ? '<b>Terhadap Plan:</b> Stok Terkini − Stok Gantung + OS PO − MO belum lewat − sisa plan tanpa MO − ADD mendatang = <b>Sisa akhir bulan aktif</b>. Bila saldo minus di tengah bulan → <b>Habis tanggal</b>; batas buka PO = habis − 21 hari.'
+    $('ctlHow').innerHTML = CTL.mode === 'plan' ? '<b>Terhadap Plan</b> (sama dengan Perlu Buka PO dan Formulir PR): Stok Terkini − Stok Gantung + OS PO − MO belum lewat − sisa plan tanpa MO − ADD mendatang − kebutuhan bulan depan (Plan, atau tambalan bila belum ada plan) = <b>Sisa s/d akhir bulan depan</b>. <b>Mulai minus</b> = week pertama saldo minus bila PO telat / tanpa jadwal tidak datang; batas buka PO = mulai minus − 21 hari. Status Percepat PO = OS PO cukup, tapi datangnya terlambat. Klik angka untuk rinciannya.'
       : CTL.mode === 'fct' ? `<b>Terhadap Forecast:</b> Stok Terkini − Stok Gantung + OS PO − <b>Forecast ${esc(monLabel(CTL.fm))} (sebulan penuh) × BoM</b> = Sisa akhir ${esc(monLabel(CTL.fm))}. Forecast menggantikan plan sebagai kebutuhan bulan ini (dianggap terpakai rata per hari). Minus → <b>Habis tanggal</b> di bulan ini; plus → cukup berapa bulan sesudahnya. Batas buka PO = habis − 21 hari.`
       : `<b>Terhadap ${CTL.mode === 'so' ? 'L6M (rata-rata Sell In)' : 'Forecast'}:</b> Sisa akhir bulan aktif (hasil Terhadap Plan) dibandingkan kebutuhan per bulan dari ${CTL.mode === 'so' ? `rata-rata SO ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))}` : `forecast ${esc(monLabel(CTL.fm))}`} × BoM. <b>DOI</b> = Sisa ÷ kebutuhan per bulan (bulan). <b>Habis</b> = akhir bulan aktif + DOI × 30 hari. <b>Batas buka PO</b> = habis − 21 hari.`;
-    $('ctlKpi').innerHTML = ['late', 'exp', 'now', 'soon', 'pr', 'ok'].concat(CTL.mode === 'plan' ? [] : ['na']).filter((s2) => CTL.mode === 'plan' || s2 !== 'exp').map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
+    $('ctlKpi').innerHTML = ['late', 'exp', 'now', 'soon'].concat(CTL.mode === 'plan' ? ['later'] : [], ['pr', 'ok']).concat(CTL.mode === 'plan' ? [] : ['na']).filter((s2) => CTL.mode === 'plan' || s2 !== 'exp').map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
       + (CTL.st ? '<button type="button" class="btn-link" data-ctlst="">Tampilkan semua status</button>' : '');
     const F = {
       n: (v) => (Math.abs(v) > 1e-9 ? fq(v) : '<span class="muted">–</span>'),
@@ -8835,7 +8851,7 @@
     $('ctlMode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; CTL.mode = b.dataset.m; CTL.st = ''; CTL.sort = { k: 'st', dir: 1 }; rp(); const w = $('ctlTable').closest('.table-wrap'); if (w) w.scrollLeft = 0; });
     $('ctlHead').addEventListener('click', (e) => { const th = e.target.closest('[data-sort]'); if (!th) return; const k = th.dataset.sort; CTL.sort = CTL.sort.k === k ? { k, dir: -CTL.sort.dir } : { k, dir: ['ospo', 'stokT', 'sq', 'fq', 'lt', 'prq'].includes(k) ? -1 : 1 }; rp(); });
     $('view-pr-control').addEventListener('click', (e) => { if (e.target.id !== 'ctlReset') return; Object.assign(CTL, { q: '', grp: '', kat: '', st: '', poWarn: false, subOnly: false }); $('ctlQ').value = ''; $('ctlGrp').value = ''; ['ctlPoWarn', 'ctlSubOnly'].forEach((id) => { $(id).checked = false; }); rp(); });
-    $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (!tr) return; const td = e.target.closest('[data-cf]'), r = CTL.vis[Number(tr.dataset.ci)]; if (td) ctlSrc(r, td.dataset.cf); else ctlDetail(r); });
+    $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (!tr) return; const td = e.target.closest('[data-cf]'), r = CTL.vis[Number(tr.dataset.ci)]; if (td) { if (td.dataset.cf.startsWith('pl:') && r.pl) perluSrc(r.pl, td.dataset.cf.slice(3)); else ctlSrc(r, td.dataset.cf); } else ctlDetail(r); });
     $('ctlRows').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
     $('ctlXls').addEventListener('click', ctlExport);
     $('ctlGab').addEventListener('click', ctlGabungDialog);
