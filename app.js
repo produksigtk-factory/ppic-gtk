@@ -7561,6 +7561,11 @@
     const g = kodePr ? prGroups().find((x) => x.kodePr === kodePr) : null;
     const hz0 = kodePr ? ((prHitungOf(kodePr)[0] || {}).hz || '8') : '8';
     const D = { mode: kodePr ? 'manual' : 'auto', hz: hz0, kodePr: kodePr || '', tanggal: g ? g.tanggal : todayStr(), rows: g ? g.rows.map((r) => Object.assign({}, r, { pos: r.pos.slice() })) : pre && pre.length ? pre : [prBlank(), prBlank(), prBlank()] };
+    if (g && pre && pre.length) {   // gabung ke PR yang sudah ada: baris baru dihitung otomatis, baris lama tetap
+      const have = new Set(D.rows.map((r) => String(r.kode || '').trim())), dup = pre.filter((r) => have.has(String(r.kode).trim())).map((r) => r.kode);
+      pre.filter((r) => !have.has(String(r.kode).trim())).forEach((r) => { r._forceAuto = true; D.rows.push(r); });
+      if (dup.length) setTimeout(() => toast(`Sudah ada di ${kodePr}, tidak ditambahkan lagi: ${dup.join(', ')}`), 300);
+    }
     { // tambalan: % dan rentang L6M per PR, sumber per baris (dari perhitungan tersimpan untuk PR lama)
       const HB = kodePr ? prHitungOf(kodePr) : [];
       D.rows.forEach((r) => {
@@ -7574,7 +7579,7 @@
     }
     const monOpts = (sel) => { const C = calcRef(), L = []; for (let b = addMonth(C.cur, -18); b <= C.cur; b = addMonth(b, 1)) L.push(b); return L.map((b) => `<option value="${b}"${b === sel ? ' selected' : ''}>${esc(monLabel(b))}</option>`).join(''); };
     const matOpts = [...(MRP.master || new Map()).values()].filter((m) => !/^fg$/i.test(String(m.kat || '').trim()) && (PRM() !== 'lt' || (P.lt || []).some((x) => x.aktif && x.kode === m.code))).map((m) => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
-    const rowHtml = (r, i) => `<tr data-i="${i}"><td class="num">${i + 1}</td>
+    const rowHtml = (r, i) => `<tr data-i="${i}"${r._forceAuto ? ' class="pr-row-auto"' : ''}><td class="num">${i + 1}</td>
       <td><input data-k="kode" value="${esc(r.kode)}" list="prEdMat" class="pr-in-kode" aria-label="Kode"><div class="pr-subw">${prSubWarn(r.kode, i)}</div></td>
       <td class="pr-tb"><select data-k="tb" aria-label="Tambalan bulan tanpa plan" title="Sumber tambalan bulan depan yang belum ada plan. Otomatis = Forecast; L6M bila material ini tidak punya forecast atau Forecast lebih dari 1,5× L6M.">${Object.entries(PR_TB).map(([v, t]) => `<option value="${v}"${r.tb === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
       <td><input data-k="nama" value="${esc(r.nama)}" aria-label="Nama item"></td><td><input data-k="jenis" value="${esc(r.jenis)}" class="pr-in-s" aria-label="Jenis"></td>
@@ -7646,7 +7651,7 @@
     const body = $('dlgBody'), seq = dlgSeq;
     // Stok Awal otomatis dari Plotting Harian (untuk kode baru / kode yang diubah)
     const fillStok = (i) => {
-      const r = D.rows[i], k = String(r.kode || '').trim(); if (!k || !MRP.loaded || D.mode === 'manual') return;
+      const r = D.rows[i], k = String(r.kode || '').trim(); if (!k || !MRP.loaded || (D.mode === 'manual' && !r._forceAuto)) return;
       const tr = body.querySelector(`#prEdRows tr[data-i="${i}"]`); if (!tr) return;
       const set = (key, v, auto) => { r[key] = v === '' ? '' : String(v); const x = tr.querySelector(`[data-k=${key}]`); if (x) { x.value = r[key]; if (auto !== undefined) x.classList.toggle('is-auto', auto); } };
       if (!MRP.master.has(k) && !(P.stock || new Map()).has(k)) { if (!r.stokManual) set('stok', ''); r._inc = 0; r._add = 0; return; }
@@ -7679,7 +7684,7 @@
     D.fillStok = fillStok;
     // Jumlah Buka PO otomatis = Kekurangan yang minus (selama tidak diketik sendiri)
     D.autoBuka = (i) => {
-      const r = D.rows[i]; if (D.mode === 'manual' || r.bukaManual || r._lt) return;
+      const r = D.rows[i]; if ((D.mode === 'manual' && !r._forceAuto) || r.bukaManual || r._lt) return;
       const kv = Number(prNum(r.kurang)); r.buka = kv < -1e-9 ? String(Math.round(-kv * 1000) / 1000) : '';
       const tr = body.querySelector(`#prEdRows tr[data-i="${i}"]`); if (!tr) return;
       const bi = tr.querySelector('[data-k=buka]'); if (bi) { bi.value = r.buka; bi.classList.add('is-auto'); }
@@ -7688,7 +7693,7 @@
     };
     // Saran tanggal kirim (dipecah per bulan) + Pemakaian (Bulan), selama tidak diubah sendiri
     D.autoKirim = (i) => {
-      const r = D.rows[i]; if (D.mode === 'manual' || !r._parts) return;
+      const r = D.rows[i]; if ((D.mode === 'manual' && !r._forceAuto) || !r._parts) return;
       if (!(r.kirimAuto || (!String(r.kirim || '').trim() && !r.sched))) return;
       const plan = prKirimPlan(r._parts, prNum(r.buka), stkBase().today);
       r.kirimAuto = true; r.sched = plan.length > 1 ? plan.map((x) => ({ d: x.d, q: x.q })) : null; r.kirim = plan.length > 1 ? prSchedStr(r.sched) : plan.length ? plan[0].d : '';
@@ -7727,7 +7732,7 @@
     if (MRP.loaded) D.rows.forEach((r, i) => { if (r.stokPending) { r.stokPending = false; fillStok(i); } });
     const paintMode = () => {
       body.querySelectorAll('#prMode [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === D.mode)));
-      D.rows.forEach((r) => { r._modeManual = D.mode === 'manual'; });
+      D.rows.forEach((r) => { r._modeManual = D.mode === 'manual' && !r._forceAuto; });
       const t = body.querySelector('table.pr-ed'); if (t) t.classList.toggle('is-manual', D.mode === 'manual');
       body.querySelectorAll('#prEdRows .pr-calcn').forEach((x) => { if (D.mode === 'manual') x.textContent = ''; });
     };
@@ -8046,7 +8051,29 @@
     });
   }
   /* ================= PERLU BUKA PO: rangkuman material (bukan LT Panjang) yang perlu dibuka PO, dihitung sama dengan Formulir PR ================= */
-  const PL = { q: '', grp: '', st: '', sel: new Set(), rows: null };
+  const PL = { q: '', grp: '', st: '', rows: null };
+  // Keranjang PR: material yang dicentang di Perlu Buka PO (non-LT) dan Material LT & Saran PO (LT), digabung jadi satu PR
+  const PRB = new Map();   // kode → { lt, nama, jenis, saran }
+  function prbBtnText() { const n = PRB.size, l = [...PRB.values()].filter((x) => x.lt).length; return n ? `Buat PR (${n} material${l && l < n ? `: ${n - l} non-LT, ${l} LT` : l ? ', LT' : ''})` : 'Buat PR dari yang dicentang'; }
+  function prbPaintBtns() { ['pboMake', 'ltMkPr'].forEach((id) => { const b = $(id); if (b) { b.disabled = !PRB.size; b.textContent = prbBtnText(); } }); }
+  function prbGo() {
+    if (!state.edit.on) { toast('Masuk Mode edit dulu.'); return; }
+    if (!PRB.size) return;
+    const L = [...PRB.entries()], open = prGroups().filter((g) => !g.batal && !prArch(g.kodePr) && g.kodePr).sort((a, b) => String(b.kodePr).localeCompare(String(a.kodePr)));
+    openDialog({ title: `Buat PR dari ${L.length} material`, ok: 'Lanjut', wide: false,
+      body: `<p class="dlg-lead">${L.filter(([, x]) => !x.lt).length} non-LT · ${L.filter(([, x]) => x.lt).length} LT Panjang: ${esc(L.map(([k]) => k).join(', '))}</p>
+        <label class="pr-src"><input type="radio" name="dst" value="new" checked><span><b>PR baru</b><small>Kode PR dibuat otomatis mengikuti Tanggal PR.</small></span></label>
+        <label class="pr-src"><input type="radio" name="dst" value="add"${open.length ? '' : ' disabled'}><span><b>Gabungkan ke PR yang sudah ada</b><small>Material ditambahkan di bawah baris PR itu; baris lama tidak diubah.</small>
+          <select name="kodePr" class="prb-sel"${open.length ? '' : ' disabled'}>${open.map((g) => `<option value="${esc(g.kodePr)}">${esc(g.kodePr)} · ${esc(prDateTxt(g.tanggal))} · ${g.rows.filter((r) => r.status !== 'Batal').length} item</option>`).join('') || '<option value="">Belum ada PR</option>'}</select></span></label>`,
+      onSubmit: async (fd) => {
+        const rows = L.map(([k, x]) => Object.assign(prBlank(), { kode: k, nama: x.nama, jenis: x.jenis, buka: x.saran > 0 ? String(x.saran) : '', stokPending: true }));
+        const kp = fd.dst === 'add' ? fd.kodePr : '';
+        if (fd.dst === 'add' && !kp) throw new Error('Pilih PR yang mau digabung.');
+        PRB.clear(); prbPaintBtns(); if (state.routeKey === 'pr/perlu') paintPerlu(); if (state.routeKey === 'prlt/material') ltPaint();
+        if (state.routeKey !== 'pr/rekap') { location.hash = '#/pr/rekap'; setTimeout(() => prEdit(kp, rows), 400); } else setTimeout(() => prEdit(kp, rows), 0);
+        return '';
+      } });
+  }
   const PL_ST = { late: ['Terlambat', 'ctl-late'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], later: ['Belum mendesak', 'ctl-ok'], exp: ['Percepat PO', 'ctl-exp'] };
   function perluCalc() {
     const B = stkBase(), today = B.today, D = {}, R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
@@ -8132,7 +8159,7 @@
     if (!(await mrpReady())) { $('pboLoad').textContent = 'Data MRP tidak bisa dimuat.'; return; }
     let err = ''; try { await ctlLoadSales(); } catch (e) { err = e.message; }
     if (state.routeKey !== 'pr/perlu') return;
-    PL.rowsRef = state.rows; PL.R = perluCalc(); PL.sel = new Set([...PL.sel].filter((k) => PL.R.rows.some((r) => r.code === k)));
+    PL.rowsRef = state.rows; PL.R = perluCalc();
     $('pboLoad').hidden = true;
     $('pboHow').innerHTML = `Per <b>${esc(fmtDate(PL.R.today))}</b> · Kebutuhan s/d ${PL.R.pm ? `<b>${esc(monLabel(PL.R.pm))}</b> (belum ada plan: ditambal 50% Forecast / L6M)` : 'bulan depan (Plan sudah ada)'}${err ? ` · <span class="pl-bad">Forecast / Sell In tidak bisa dimuat: ${esc(err)}</span>` : ''}`;
     paintPerlu();
@@ -8144,7 +8171,7 @@
     $('pboKpi').innerHTML = `<button type="button" class="ctl-kpi${PL.st ? '' : ' is-on'}" data-plst=""><b>${base.length}</b><span>Semua</span></button>` + Object.entries(PL_ST).map(([k, [t, cls]]) => `<button type="button" class="ctl-kpi ${cls}${PL.st === k ? ' is-on' : ''}" data-plst="${k}"><b>${cnt[k] || 0}</b><span>${t}</span></button>`).join('');
     const V = base.filter((r) => !PL.st || r.st === PL.st); PL.vis = V;
     const fq = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
-    $('pboRows').innerHTML = V.length ? V.map((r) => `<tr data-pbok="${esc(r.code)}"><td><input type="checkbox" data-plk="${esc(r.code)}"${PL.sel.has(r.code) ? ' checked' : ''}${r.st === 'exp' ? ' disabled title="OS PO sudah cukup; yang perlu: percepat / follow up PO"' : ''} aria-label="Pilih ${esc(r.code)}"></td>
+    $('pboRows').innerHTML = V.length ? V.map((r) => `<tr data-pbok="${esc(r.code)}"><td><input type="checkbox" data-plk="${esc(r.code)}"${PRB.has(r.code) ? ' checked' : ''}${r.st === 'exp' ? ' disabled title="OS PO sudah cukup; yang perlu: percepat / follow up PO"' : ''} aria-label="Pilih ${esc(r.code)}"></td>
       <td class="pbo-c" data-pbo="saldo"><b>${esc(r.code)}</b> <span class="muted">${esc(r.g)}</span><small class="pl-nm">${esc(r.name)}</small></td>
       <td class="pbo-c" data-pbo="saldo"><span class="ctl-b ${PL_ST[r.st][1]}">${PL_ST[r.st][0]}</span></td><td class="pbo-c" data-pbo="saldo">${esc(r.minus || '–')}</td><td class="pbo-c" data-pbo="saldo">${r.batas ? esc(fmtDate(r.batas)) : '–'}</td>
       <td class="num pbo-c" data-pbo="stok">${fq(r.stok)}</td><td class="num pbo-c" data-pbo="ospo">${fq(r.ospo)}${r.ln > 1e-9 ? `<small class="ctl-warn">⚠ ${fq(r.ln)} telat/tanpa jadwal</small>` : ''}</td>
@@ -8153,22 +8180,16 @@
       <td class="num pbo-c" data-pbo="prq">${r.prq ? `${fq(r.prq)}<small>${esc(r.prl.join(', '))}</small>` : '–'}</td>
       <td class="num pbo-c" data-pbo="saran">${r.saran > 1e-9 ? `<b>${fq(r.saran)}</b> <span class="muted">${esc(r.uom)}</span>` : '<span class="muted">Percepat / follow up PO</span>'}</td></tr>`).join('')
       : `<tr><td colspan="11" class="muted">${R.rows.length ? 'Tidak ada yang cocok dengan filter.' : 'Tidak ada material yang perlu dibuka PO saat ini.'}</td></tr>`;
-    $('pboMake').disabled = !PL.sel.size; $('pboMake').textContent = PL.sel.size ? `Buat PR dari ${PL.sel.size} material` : 'Buat PR dari yang dicentang';
+    prbPaintBtns();
   }
   if ($('pboRows')) {
     $('pboQ').addEventListener('input', (e) => { PL.q = e.target.value.trim(); paintPerlu(); });
     $('pboGrp').addEventListener('change', (e) => { PL.grp = e.target.value; paintPerlu(); });
     $('pboKpi').addEventListener('click', (e) => { const b = e.target.closest('[data-plst]'); if (!b) return; PL.st = b.dataset.plst; paintPerlu(); });
     $('pboRows').addEventListener('click', (e) => { const td = e.target.closest('[data-pbo]'); if (!td) return; const r = (PL.R ? PL.R.rows : []).find((x) => x.code === td.closest('tr').dataset.pbok); if (r) perluSrc(r, td.dataset.pbo); });
-    $('pboRows').addEventListener('change', (e) => { const c = e.target.closest('[data-plk]'); if (!c) return; if (c.checked) PL.sel.add(c.dataset.plk); else PL.sel.delete(c.dataset.plk); paintPerlu(); });
-    $('pboAll').addEventListener('click', () => { const V = (PL.vis || []).filter((r) => r.saran > 1e-9); const all = V.every((r) => PL.sel.has(r.code)); V.forEach((r) => (all ? PL.sel.delete(r.code) : PL.sel.add(r.code))); paintPerlu(); });
-    $('pboMake').addEventListener('click', () => {
-      if (!state.edit.on) { toast('Masuk Mode edit dulu.'); return; }
-      const rows = (PL.R ? PL.R.rows : []).filter((r) => PL.sel.has(r.code) && r.saran > 1e-9)
-        .map((r) => Object.assign(prBlank(), { kode: r.code, nama: r.name, jenis: r.jenis, buka: String(r.saran), stokPending: true }));
-      if (!rows.length) return;
-      prEdit('', rows);
-    });
+    $('pboRows').addEventListener('change', (e) => { const c = e.target.closest('[data-plk]'); if (!c) return; const r = (PL.R ? PL.R.rows : []).find((x) => x.code === c.dataset.plk); if (c.checked && r) PRB.set(r.code, { lt: false, nama: r.name, jenis: r.jenis, saran: r.saran }); else PRB.delete(c.dataset.plk); paintPerlu(); });
+    $('pboAll').addEventListener('click', () => { const V = (PL.vis || []).filter((r) => r.saran > 1e-9); const all = V.every((r) => PRB.has(r.code)); V.forEach((r) => (all ? PRB.delete(r.code) : PRB.set(r.code, { lt: false, nama: r.name, jenis: r.jenis, saran: r.saran }))); paintPerlu(); });
+    $('pboMake').addEventListener('click', prbGo);
   }
   /* ================= PR LEAD TIME PANJANG =================
    * Kebutuhan dari rata-rata SO CSL (PC + Beauty) 6 bulan penuh sebelum tanggal mulai × material per pcs (BoM aktif Parameter SKU).
@@ -8301,12 +8322,12 @@
   async function renderLtMat() {
     const box = $('ltRows'); if (!box) return;
     const ed = state.edit.on || P.edit;
-    if (!MRP.loaded) { $('ltInfo').textContent = 'Memuat data MRP…'; box.innerHTML = '<tr class="empty"><td colspan="14">Memuat…</td></tr>'; if (!(await mrpReady())) { $('ltInfo').textContent = 'Data MRP tidak bisa dimuat.'; return; } }
+    if (!MRP.loaded) { $('ltInfo').textContent = 'Memuat data MRP…'; box.innerHTML = '<tr class="empty"><td colspan="15">Memuat…</td></tr>'; if (!(await mrpReady())) { $('ltInfo').textContent = 'Data MRP tidak bisa dimuat.'; return; } }
     if (state.routeKey !== 'prlt/material') return;
     $('ltAdd').hidden = !ed;
     const L = P.lt || [];
-    if (!L.length) { box.innerHTML = `<tr class="empty"><td colspan="14">Belum ada material LT panjang.${ed ? ' Klik "Tambah material".' : ' Masuk Mode edit untuk menambah.'}</td></tr>`; $('ltInfo').innerHTML = !P.hasLt ? '<span class="pl-bad">Apps Script MRP perlu diperbarui (versi dengan MATERIAL_LT).</span>' : ''; return; }
-    box.innerHTML = '<tr class="empty"><td colspan="14">Memuat SO CSL…</td></tr>';
+    if (!L.length) { box.innerHTML = `<tr class="empty"><td colspan="15">Belum ada material LT panjang.${ed ? ' Klik "Tambah material".' : ' Masuk Mode edit untuk menambah.'}</td></tr>`; $('ltInfo').innerHTML = !P.hasLt ? '<span class="pl-bad">Apps Script MRP perlu diperbarui (versi dengan MATERIAL_LT).</span>' : ''; return; }
+    box.innerHTML = '<tr class="empty"><td colspan="15">Memuat SO CSL…</td></tr>';
     let SO; try { SO = await ltSoMap(); } catch (e) { SO = { m: new Map(), errs: [e.message] }; }
     if (state.routeKey !== 'prlt/material') return;
     const D = L.map((x, i) => ({ x, i, d: x.aktif ? ltCalc(x.kode, { SO: SO.m }) : null }));
@@ -8328,14 +8349,15 @@
     const q = (v, u) => `${prNumTxt(v) || 0}${u ? ` <small class="muted">${esc(u)}</small>` : ''}`;
     box.innerHTML = V.map(({ x, i, d }) => {
       const act = ed ? `<button type="button" class="btn-link" data-lted="${i}">Ubah</button> <button type="button" class="btn-link" data-lton="${i}">${x.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> <button type="button" class="btn-link danger" data-ltdel="${i}">Hapus</button>` : '';
-      if (!d) return `<tr class="lp-dim"><td><b class="mono">${esc(x.kode)}</b><small class="sub-nm">${esc((MRP.master.get(x.kode) || {}).name || '')}</small></td><td class="num">${x.lt} bln</td><td colspan="10" class="muted">Nonaktif</td><td></td><td class="kf-act">${act}</td></tr>`;
+      if (!d) return `<tr class="lp-dim"><td></td><td><b class="mono">${esc(x.kode)}</b><small class="sub-nm">${esc((MRP.master.get(x.kode) || {}).name || '')}</small></td><td class="num">${x.lt} bln</td><td colspan="10" class="muted">Nonaktif</td><td></td><td class="kf-act">${act}</td></tr>`;
       const over = d.moOver === null ? '' : d.moOver > 0.5 ? `<small class="pl-bad">+${d.moOver}% dari rata-rata</small>` : d.moOver < -0.5 ? `<small class="muted">${d.moOver}% dari rata-rata</small>` : '<small class="muted">sesuai rata-rata</small>';
-      return `<tr data-lti="${i}"><td><b class="mono">${esc(d.kode)}</b><small class="sub-nm">${esc(d.nama)}</small></td><td class="num">${d.lt} bln</td>
+      return `<tr data-lti="${i}"><td><input type="checkbox" data-ltk="${esc(d.kode)}"${PRB.has(d.kode) ? ' checked' : ''}${d.sub && d.sub.replacedBy ? ' disabled title="Sudah diganti material lain"' : ''} aria-label="Pilih ${esc(d.kode)}"></td><td><b class="mono">${esc(d.kode)}</b><small class="sub-nm">${esc(d.nama)}</small></td><td class="num">${d.lt} bln</td>
         <td class="num"><button type="button" class="lt-num" data-ltx="use" data-lti="${i}" title="Rincian per SKU">${q(d.use, d.uom)}</button></td><td class="num"><button type="button" class="lt-num" data-ltx="mo" data-lti="${i}" title="Rincian MO">${q(d.moNow)}</button>${over}</td><td class="num">${q(d.stok)}<small class="muted">${d.stokDate ? fmtDate(d.stokDate) : ''}</small></td><td class="num">${d.now ? `<button type="button" class="lt-num" data-ltx="now" data-lti="${i}" title="Rincian stok terkini">${q(d.now.stok)}</button><small class="muted">per ${fmtDate(todayStr())}</small>` : '–'}</td><td class="num"><button type="button" class="lt-num" data-ltx="po" data-lti="${i}" title="Rincian PO">${q(d.ospo)}</button></td>
         <td class="num">${d.doi === null ? '–' : d.doi + ' bln'}</td><td>${d.sub && d.sub.replacedBy ? `<span class="muted">diganti → ${esc(d.sub.replacedBy)}</span>` : d.habis ? fmtDate(d.habis) : '<span class="muted">–</span>'}${d.dip ? `<small class="pl-bad" title="Saldo sempat di bawah stok pengaman sebelum OS PO datang. PO baru tidak bisa menolong ini (lead time) — minta OS PO dipercepat.">⚠ ${fmtDate(d.dip.date)} sebelum ${esc(d.dip.po)} datang${d.dip.poDate ? ' ' + fmtDate(d.dip.poDate) : ''} → percepat</small>` : ''}${d.sub && (d.sub.olds.length || d.sub.part) ? `<small class="muted">${d.sub.olds.length ? `+ ${esc(d.sub.olds.map((x) => x.kode).join(', '))} (lama)` : `sebagian SKU → ${esc(d.sub.part.baru)}`}</small>` : ''}</td><td><b>${d.batas ? fmtDate(d.batas) : '–'}</b>${d.days !== null ? `<small class="muted">${d.days < 0 ? `lewat ${-d.days} hari` : `${d.days} hari lagi`}</small>` : ''}</td>
         <td>${ltStatusHtml(d)}</td><td class="num">${d.saran ? `<b>${prNumTxt(d.saran)}</b>${d.moq ? `<small class="muted">MoQ ${prNumTxt(d.moq)}</small>` : ''}` : '<span class="muted">–</span>'}</td>
         <td><button type="button" class="btn-link" data-ltdet="${i}">Rincian</button></td><td class="kf-act">${act}</td></tr>`;
-    }).join('') || '<tr class="empty"><td colspan="14">Tidak ada material yang cocok dengan pencarian.</td></tr>';
+    }).join('') || '<tr class="empty"><td colspan="15">Tidak ada material yang cocok dengan pencarian.</td></tr>';
+    prbPaintBtns();
     const nR = D.filter((y) => y.d && y.d.status === 'red').length, nY = D.filter((y) => y.d && y.d.status === 'yellow').length;
     $('ltInfo').innerHTML = `${D.filter((y) => y.d).length} material aktif · <span class="lt-st lt-red">${nR} segera buka PO</span> <span class="lt-st lt-yel">${nY} siapkan PO</span> · rata-rata SO ${monShort(D.find((y) => y.d) ? D.find((y) => y.d).d.avgMs[0] : todayStr())}–${monShort(D.find((y) => y.d) ? D.find((y) => y.d).d.avgMs[5] : todayStr())} (SO s/d ${SO.lastSo ? fmtDate(SO.lastSo) : '–'})${SO.errs && SO.errs.length ? ` · <span class="pl-bad">${esc(SO.errs.join('; '))}</span>` : ''}${!P.hasLt ? ' · <span class="pl-bad">Apps Script MRP perlu diperbarui.</span>' : ''}`;
   }
@@ -8834,7 +8856,9 @@
     $('ltReload').addEventListener('click', async () => { LTSO.m = null; renderLtMat(); });
     $('ltQ').addEventListener('input', () => { if (P.ltView) ltPaint(); });
     $('ltGrp').addEventListener('change', () => { if (P.ltView) ltPaint(); });
-    $('ltMkPr').addEventListener('click', () => { if (!state.edit.on) { toast('Masuk Mode edit dulu (PIN Monitoring PO).'); return; } location.hash = '#/pr/rekap'; setTimeout(ltPrFromSaran, 400); });
+    $('ltMkPr').addEventListener('click', prbGo);
+    if ($('ltPick')) $('ltPick').addEventListener('click', () => { (P.ltView || []).forEach(({ d }) => { if (d && d.saran > 0 && (d.status === 'red' || d.status === 'yellow')) PRB.set(d.kode, { lt: true, nama: d.nama, jenis: d.kat, saran: d.saran }); }); ltPaint(); });
+    $('ltRows').addEventListener('change', (e) => { const c = e.target.closest('[data-ltk]'); if (!c) return; const y = (P.ltView || []).find((z) => z.d && z.d.kode === c.dataset.ltk); if (c.checked && y) PRB.set(y.d.kode, { lt: true, nama: y.d.nama, jenis: y.d.kat, saran: y.d.saran }); else PRB.delete(c.dataset.ltk); ltPaint(); });
     document.querySelector('#view-prlt-mat thead').addEventListener('click', (e) => {
       const th = e.target.closest('th[data-ltsort]'); if (!th) return;
       const k = th.dataset.ltsort, S = P.ltSort || { k: 'status', dir: 1 };

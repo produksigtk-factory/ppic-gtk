@@ -2525,3 +2525,6 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .lp-rk-t td, .lp-rk-t th { white-space: normal; }
 .lp-rk-t td.lp-bas-c { text-align: left; }
 .lp-rk-t td.lp-rk-cat { min-width: 140px; }
+.pr-ed.is-manual tr.pr-row-auto .pr-calcn { display: block; }
+.pr-ed tr.pr-row-auto > td:first-child { box-shadow: inset 3px 0 0 var(--brand, #1e6b3a); }
+.pr-src .prb-sel { display: block; margin-top: 6px; max-width: 100%; }
