@@ -2508,3 +2508,13 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .pr-ed-head .pr-tbf { grid-column: 1 / -1; }
 .pr-ed-head .pr-tbf > span { display: block; }
 .pr-tbf-wrap { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+
+/* Cetak ringkas lampiran PR (ukuran huruf normal) */
+.lp-rk-t { font-size: 13px; }
+.lp-rk-t th, .lp-rk-t td { padding: 4px 6px; }
+.lp-rk-t td.lp-rk-cat { font-size: 13px; min-width: 180px; }
+.lp-rk-t td.pr-neg b, .lp-rk-t .pr-st-late { color: #a1231b; }
+.lp-rk-t .pr-st-ok b { color: #1d5e2f; }
+.lp-rk-how { font-size: 13px; margin: 6px 0 0; line-height: 1.4; }
+.lp-rk .muted { color: #666; }
+@media print { body.printing-pr #prPrintRoot .pr-lamp-page.lp-rk-cont { page-break-before: auto; break-before: auto; margin-top: 18px; } .lp-rk-t tr { page-break-inside: avoid; } }
