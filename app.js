@@ -8228,6 +8228,14 @@
     const codes = new Set();
     B.M.forEach((o, c) => codes.add(c)); needS.forEach((o, c) => codes.add(c)); needF.forEach((o, c) => codes.add(c));
     if (CTL.show === 'all') { (P.stock || new Map()).forEach((v, c) => codes.add(c)); (state.rows || []).forEach((x) => { if (!x.cancel && !x.takeout && x.sisa > 1e-9) codes.add(x.code); }); }
+    // PR dalam proses: PR aktif yang belum terlihat di OS PO (belum ada No PO, atau No PO belum ada di data Monitoring PO). Hanya ditampilkan, tidak menambah Sisa.
+    const poSeen = new Set((state.rows || []).map((x) => x.po + '|' + x.code)), PRP = new Map();
+    (state.prAll || []).forEach((x) => {
+      if (x.status === 'Batal') return;
+      const k = String(x.kode || '').trim(), q = Number(prNum(x.buka)) || 0; if (!k || !(q > 0)) return;
+      const pos = (x.pos || []).filter(Boolean); if (pos.length && pos.some((po) => poSeen.has(po + '|' + k))) return;
+      let o = PRP.get(k); if (!o) { o = { q: 0, list: [] }; PRP.set(k, o); } o.q += q; o.list.push({ kodePr: x.kodePr, tanggal: x.tanggal, q, pos });
+    });
     const rows = []; let ltSkip = 0;
     const stOf = (batas) => { if (!batas) return null; const d = ltDiff(batas, tgl); return d < 0 ? 'late' : d <= 7 ? 'now' : d <= 30 ? 'soon' : 'ok'; };
     codes.forEach((code) => {
@@ -8243,11 +8251,11 @@
       const stokT = d.awal + (d.koreksi || 0) + (d.incPast || 0) - (d.pakaiPast || 0) - (d.addPast || 0);
       const sisa = stokT - (d.gantung || 0) - moFut - planCur - addFut + d.ospo;
       // (1) Plan bulan aktif: saldo per kolom (OS PO telat / tanpa jadwal dianggap ada sejak awal, ditandai)
-      let run = stokT - (d.gantung || 0) + d.poLate + d.poNone, habisP = '';
+      let run = stokT - (d.gantung || 0) + d.poLate + d.poNone, habisP = '', minRun = run;
       for (const i of wI) {
         const c = d.cols[i], out = (o ? o.w[i] : 0) + (c ? c.add : 0), inn = c ? c.poS : 0, nx = run + inn - out;
         if (nx < -1e-9 && !habisP) { const days = ltDiff(B.cols[i].de, B.cols[i].d) + 1, rate = out / days; habisP = ltAddDays(B.cols[i].d, Math.max(0, Math.floor((run + inn) / (rate || 1)))); }
-        run = nx;
+        run = nx; if (run < minRun) minRun = run;
       }
       const LT = ctlLt(code);
       const pat = (N) => {
@@ -8259,16 +8267,23 @@
       const pS = pat(needS), pF = pat(needF);
       // habis sebelum PO datang, padahal OS PO cukup sampai akhir bulan → yang perlu: percepat / follow up PO, bukan buka PO baru
       const pP = { habis: habisP, batas: habisP ? ltAddDays(habisP, -LT.d) : '', st: habisP ? (sisa >= -1e-9 && d.ospo > 1e-9 ? 'exp' : stOf(ltAddDays(habisP, -LT.d))) : 'ok' };
-      const rank = { late: 0, exp: 1, now: 2, soon: 3, ok: 4 };
-      const st = [pP.st, pS.st, pF.st].filter(Boolean).sort((a, b) => rank[a] - rank[b])[0] || 'ok';
+      const rank = { late: 0, exp: 1, now: 2, soon: 3, pr: 4, ok: 5 };
+      let st = [pP.st, pS.st, pF.st].filter(Boolean).sort((a, b) => rank[a] - rank[b])[0] || 'ok';
+      // Sudah di-PR: kalau qty PR dalam proses ditambahkan, statusnya menjadi Aman
+      const prp = PRP.get(code) || null;
+      if (prp && st !== 'ok') {
+        const s2 = sisa + prp.q, alt = (N) => { const x = N.get(code), q = x ? x.q : 0; if (!(q > 1e-9)) return 'ok'; const h = s2 <= 0 ? endCur : ltAddDays(endCur, (s2 / q) * 30); return stOf(ltAddDays(h, -LT.d)); };
+        const altP = habisP && minRun + prp.q < -1e-9 ? 'late' : 'ok';
+        if ([alt(needS), alt(needF), altP].every((x) => x === 'ok')) st = 'pr';
+      }
       const used = !!(o || needS.has(code) || needF.has(code));
       const m = MRP.master.get(code) || {};
-      rows.push({ code, name: d.nama || m.name || code, uom: d.uom || m.uom || '', g, kat: m.kat || '', awal: d.awal, stokDate: d.stokDate, moPast: d.pakaiPast || 0, inc: d.incPast || 0, add: (d.addPast || 0) - (d.koreksi || 0), koreksi: d.koreksi || 0, addPast: d.addPast || 0,
+      rows.push({ prp, code, name: d.nama || m.name || code, uom: d.uom || m.uom || '', g, kat: m.kat || '', awal: d.awal, stokDate: d.stokDate, moPast: d.pakaiPast || 0, inc: d.incPast || 0, add: (d.addPast || 0) - (d.koreksi || 0), koreksi: d.koreksi || 0, addPast: d.addPast || 0,
         stokT, gantung: d.gantung || 0, moFut, planCur, addFut, ospo: d.ospo, poLate: d.poLate, poNone: d.poNone, sisa, pP, pS, pF, LT, st, used, d, sub: subEntries().has(code) });
     });
     return { rows, B, tgl, cur, endCur, ms, ltSkip };
   }
-  const CTL_ST = { late: ['Terlambat', 'ctl-late'], exp: ['Percepat PO', 'ctl-exp'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], ok: ['Aman', 'ctl-ok'] };
+  const CTL_ST = { late: ['Terlambat', 'ctl-late'], exp: ['Percepat PO', 'ctl-exp'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], pr: ['Sudah di-PR', 'ctl-pr'], ok: ['Aman', 'ctl-ok'] };
   async function renderCtl() {
     const box = $('ctlRows'); if (!box) return;
     paintCalcFlags();
@@ -8300,6 +8315,7 @@
       { key: 'planCur', h: 'Sisa plan tanpa MO', num: 1, f: (r, F) => F.neg(r.planCur) },
       { key: 'addFut', h: 'ADD mendatang', num: 1, f: (r, F) => F.neg(r.addFut) },
       { key: 'ospo', h: 'OS PO', num: 1, v: 1, sort: 'ospo', f: (r, F) => F.pos(r.ospo) + (r.poLate + r.poNone > 1e-9 ? `<small class="ctl-warn" title="Telat ${fq(r.poLate)} · tanpa jadwal ${fq(r.poNone)} — belum tentu datang">⚠ ${fq(r.poLate + r.poNone)} telat/tanpa jadwal</small>` : '') },
+      { key: 'prq', h: 'PR dalam proses<small>belum di OS PO</small>', num: 1, v: 1, sort: 'prq', f: (r) => (r.prp ? `<span class="ctl-prq">${fq(r.prp.q)}</span><small>${esc(r.prp.list.map((x) => x.kodePr).join(', '))}</small>` : '<span class="muted">–</span>') },
       { key: 'sisa', h: 'Sisa', num: 1, v: 1, sort: 'sisa', cls: 'ctl-sisa', f: (r) => `<b class="${r.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.sisa)}</b>` }] },
     { g: 'Plan bulan aktif', c: [
       { key: 'plan', h: 'Habis / batas', v: 1, sort: 'pbatas', f: (r, F) => (r.pP.habis ? `habis ${F.dt(r.pP.habis)}<small>batas ${F.dt(r.pP.batas)}</small>${F.st(r.pP.st)}` : '<span class="muted">cukup s/d akhir bulan</span>') }] },
@@ -8317,14 +8333,14 @@
       { key: 'lt', h: 'Lead time', num: 1, v: 1, sort: 'lt', f: (r) => (r.LT.lt ? `${nf.format(r.LT.bln)} bln` : `${r.LT.d} hr`) },
       { key: 'status', h: 'Status', v: 1, sort: 'st', f: (r, F) => F.st(r.st) }] },
   ];
-  const CTL_RANK = { late: 0, exp: 1, now: 2, soon: 3, ok: 4 };
+  const CTL_RANK = { late: 0, exp: 1, now: 2, soon: 3, pr: 4, ok: 5 };
   const ctlKey = (r, k) => {
     const minB = [r.pP.batas, r.pS.batas, r.pF.batas].filter(Boolean).sort()[0] || '9999';
     switch (k) {
       case 'code': return r.code; case 'stokT': return r.stokT; case 'ospo': return r.ospo; case 'sisa': return r.sisa;
       case 'pbatas': return r.pP.batas || '9999'; case 'sq': return r.pS.q; case 'sdoi': return r.pS.q > 0 ? r.pS.doi : Infinity; case 'sbatas': return r.pS.batas || '9999';
       case 'fq': return r.pF.q; case 'fdoi': return r.pF.q > 0 ? r.pF.doi : Infinity; case 'fbatas': return r.pF.batas || '9999';
-      case 'lt': return r.LT.d; default: return CTL_RANK[r.st] * 1e5 + (Date.parse(minB) || 9e12) / 864e5 / 1e5;
+      case 'lt': return r.LT.d; case 'prq': return r.prp ? r.prp.q : 0; default: return CTL_RANK[r.st] * 1e5 + (Date.parse(minB) || 9e12) / 864e5 / 1e5;
     }
   };
   function paintCtl() {
@@ -8340,7 +8356,7 @@
     rows.sort((a, b) => { const x = ctlKey(a, k), y = ctlKey(b, k); const c = typeof x === 'string' ? x.localeCompare(y, 'id', { numeric: true }) : x - y; return c * dir || a.code.localeCompare(b.code, 'id', { numeric: true }); });
     CTL.vis = rows;
     const cnt = {}; base.forEach((r) => { cnt[r.st] = (cnt[r.st] || 0) + 1; });
-    $('ctlKpi').innerHTML = ['late', 'exp', 'now', 'soon', 'ok'].map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
+    $('ctlKpi').innerHTML = ['late', 'exp', 'now', 'soon', 'pr', 'ok'].map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
       + (CTL.st ? '<button type="button" class="btn-link" data-ctlst="">Tampilkan semua status</button>' : '');
     document.querySelectorAll('#ctlView [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === CTL.view)));
     const F = {
@@ -8407,6 +8423,11 @@
       title = `Plan ${monLabel(CTL.data.cur)}: saldo per week`;
       body = `<p>Saldo awal = Stok Terkini − gantung + PO telat/tanpa jadwal ${fq(r.poLate + r.poNone)} (dianggap ada, ⚠ belum tentu datang) = ${fq(r.stokT - r.gantung + r.poLate + r.poNone)}. ${r.pP.habis ? `Saldo minus mulai ±<b>${esc(fmtDate(r.pP.habis))}</b>; batas buka PO = habis − lead time ${r.LT.d} hari = <b>${esc(fmtDate(r.pP.batas))}</b>.${r.pP.st === 'exp' ? ' OS PO cukup sampai akhir bulan, jadi yang perlu adalah <b>mempercepat / follow up PO</b>.' : ''}` : 'Cukup sampai akhir bulan aktif.'}</p>`
         + `<table class="po-table pl-mini"><thead><tr><th>Week</th><th class="num">+ PO terjadwal</th><th class="num">− Kebutuhan (MO + plan + ADD)</th><th class="num">Saldo</th></tr></thead><tbody>${L.map((x) => `<tr>${x.map((v, i) => `<td${i ? ' class="num"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    } else if (f === 'prq') {
+      const L = r.prp ? r.prp.list : [];
+      title = 'PR dalam proses'; body = `<p>PR aktif yang belum terlihat di OS PO: belum diisi No PO, atau No PO-nya belum ada di data Monitoring PO (belum di-upload). Hanya informasi — <b>tidak</b> menambah Sisa. Begitu PO-nya masuk lewat upload, qty pindah ke OS PO.</p>`
+        + tbl(['Kode PR', 'Tanggal', 'No PO', `Jumlah Buka PO ${u}`], L.map((x) => [esc(x.kodePr), esc(fmtDate(x.tanggal)), x.pos.length ? esc(x.pos.join(', ')) + ' <small class="muted">(belum ada di data PO)</small>' : '<span class="muted">belum ada</span>', fq(x.q)]), L.reduce((t, x) => t + x.q, 0))
+        + (r.st === 'pr' ? '<p>Status <b>Sudah di-PR</b>: kalau qty PR ini datang, material menjadi Aman.</p>' : r.st === 'ok' ? '<p>Material sudah Aman tanpa menghitung PR ini.</p>' : r.prp ? '<p>Qty PR ini belum cukup membuat material Aman — periksa apakah perlu tambahan PR.</p>' : '');
     } else if (f === 'lt') {
       title = 'Lead time'; body = r.LT.lt ? `<p>${esc(r.code)} terdaftar di <b>Material LT Panjang</b> dengan lead time ${nf.format(r.LT.bln)} bulan (${r.LT.d} hari). Ubah di menu Material LT &amp; Saran PO.</p>` : `<p>Material ini tidak terdaftar di LT Panjang, jadi lead time dipukul rata <b>${CTL_LT_DEF} hari</b>.</p>`;
     }
@@ -8467,7 +8488,7 @@
     $('ctlKat').addEventListener('change', () => { CTL.kat = $('ctlKat').value; rp(); });
     [['ctlPoWarn', 'poWarn'], ['ctlSubOnly', 'subOnly']].forEach(([id, k]) => $(id).addEventListener('change', () => { CTL[k] = $(id).checked; rp(); }));
     $('ctlView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; CTL.view = b.dataset.v; rp(); const w = $('ctlTable').closest('.table-wrap'); if (w) w.scrollLeft = 0; });
-    $('ctlHead').addEventListener('click', (e) => { const th = e.target.closest('[data-sort]'); if (!th) return; const k = th.dataset.sort; CTL.sort = CTL.sort.k === k ? { k, dir: -CTL.sort.dir } : { k, dir: ['ospo', 'stokT', 'sq', 'fq', 'lt'].includes(k) ? -1 : 1 }; rp(); });
+    $('ctlHead').addEventListener('click', (e) => { const th = e.target.closest('[data-sort]'); if (!th) return; const k = th.dataset.sort; CTL.sort = CTL.sort.k === k ? { k, dir: -CTL.sort.dir } : { k, dir: ['ospo', 'stokT', 'sq', 'fq', 'lt', 'prq'].includes(k) ? -1 : 1 }; rp(); });
     $('view-pr-control').addEventListener('click', (e) => { if (e.target.id !== 'ctlReset') return; Object.assign(CTL, { q: '', grp: '', kat: '', st: '', poWarn: false, subOnly: false }); $('ctlQ').value = ''; $('ctlGrp').value = ''; ['ctlPoWarn', 'ctlSubOnly'].forEach((id) => { $(id).checked = false; }); rp(); });
     $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (!tr) return; const td = e.target.closest('[data-cf]'), r = CTL.vis[Number(tr.dataset.ci)]; if (td) ctlSrc(r, td.dataset.cf); else ctlDetail(r); });
     $('ctlRows').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
