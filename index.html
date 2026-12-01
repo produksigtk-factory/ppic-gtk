@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1c39460d">
+<link rel="stylesheet" href="style.css?v=2f2d2f3e">
 </head>
 <body>
 <div class="shell">
@@ -1304,7 +1304,6 @@
             <label class="ctl-m"><span>Forecast</span><select id="ctlFm" aria-label="Bulan forecast"></select></label>
           </div>
           <div class="ctl-opts">
-            <label class="tb-check"><input type="checkbox" id="ctlLtOnly"> Hanya LT Panjang</label>
             <label class="tb-check"><input type="checkbox" id="ctlPoWarn"> Ada PO telat / tanpa jadwal</label>
             <label class="tb-check"><input type="checkbox" id="ctlSubOnly"> Material pengganti</label>
             <div class="pj-seg" id="ctlView" role="group" aria-label="Tampilan kolom"><button type="button" data-v="full" aria-pressed="true">Lengkap</button><button type="button" data-v="short" aria-pressed="false">Ringkas</button></div>
@@ -1317,7 +1316,7 @@
           <tbody id="ctlRows"></tbody>
         </table></div>
         <p class="muted" id="ctlMore"></p>
-        <p class="hint"><b>Sisa</b> = Stok Terkini − Stok Gantung − MO belum lewat − sisa plan bulan aktif tanpa MO − ADD/FOH/RS mendatang + OS PO (semua PO terbuka; ⚠ = telat / tanpa jadwal, belum tentu datang). <b>DOI</b> (bulan) = Sisa ÷ kebutuhan per bulan. <b>Habis</b> = akhir bulan aktif + DOI × 30 hari (Sisa dihitung sesudah produksi bulan aktif). <b>Batas buka PO</b> = Habis − lead time (material LT Panjang sesuai menu Material LT, lainnya 21 hari). Status: <span class="ctl-b ctl-late">Terlambat</span> batas sudah lewat · <span class="ctl-b ctl-now">Segera buka PO</span> ≤ 7 hari · <span class="ctl-b ctl-soon">Siapkan PO</span> ≤ 30 hari · <span class="ctl-b ctl-ok">Aman</span> · <span class="ctl-b ctl-exp">Percepat PO</span> = di bulan aktif stok habis sebelum PO datang, padahal OS PO cukup → follow up / tarik jadwal PO, bukan buka PO baru. Sell In: SO Banded/2in1/KIT dipecah ke SKU isinya (Hair Mask di Banded gratis, tidak dihitung) + PM "Ya digunakan". Material pengganti: kebutuhan SKU yang berganti dihitung di material baru. Klik baris untuk rincian per SKU.</p>
+        <p class="hint"><b>Sisa</b> = Stok Terkini − Stok Gantung − MO belum lewat − sisa plan bulan aktif tanpa MO − ADD/FOH/RS mendatang + OS PO (semua PO terbuka; ⚠ = telat / tanpa jadwal, belum tentu datang). <b>DOI</b> (bulan) = Sisa ÷ kebutuhan per bulan. <b>Habis</b> = akhir bulan aktif + DOI × 30 hari (Sisa dihitung sesudah produksi bulan aktif). <b>Batas buka PO</b> = Habis − lead time 21 hari. Material yang terdaftar di LT Panjang tidak ditampilkan di sini (dihitung di menu Material LT &amp; Saran PO). Status: <span class="ctl-b ctl-late">Terlambat</span> batas sudah lewat · <span class="ctl-b ctl-now">Segera buka PO</span> ≤ 7 hari · <span class="ctl-b ctl-soon">Siapkan PO</span> ≤ 30 hari · <span class="ctl-b ctl-ok">Aman</span> · <span class="ctl-b ctl-exp">Percepat PO</span> = di bulan aktif stok habis sebelum PO datang, padahal OS PO cukup → follow up / tarik jadwal PO, bukan buka PO baru. Sell In: SO Banded/2in1/KIT dipecah ke SKU isinya (Hair Mask di Banded gratis, tidak dihitung) + PM "Ya digunakan". Material pengganti: kebutuhan SKU yang berganti dihitung di material baru. Klik baris untuk rincian per SKU.</p>
       </section>
       <section id="view-prlt-mat" class="view" hidden>
         <div class="toolbar">
@@ -1347,6 +1346,7 @@
             <button class="btn-link" id="prTpl">Unduh format Excel</button>
             <label class="btn btn-ghost btn-sm kf-up" id="prUpBtn" for="prFile">Upload Excel<input type="file" id="prFile" accept=".xls,.xlsx" hidden></label>
             <button class="btn btn-ghost btn-sm" id="prExport">Unduh Excel</button>
+            <button class="btn btn-ghost btn-sm" id="prArsipBtn" title="Simpan PDF PR/GTK/2611/001–007 (Formulir + Lampiran Perhitungan + Status PO + Lampiran) ke folder Drive &quot;Arsip PR - PPIC GTK&quot;">Simpan PDF arsip ke Drive</button>
             <button class="btn btn-sm" id="prNew">Tambah PR baru</button>
           </div>
         </div>
@@ -1417,7 +1417,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=8edca66c"></script>
+<script src="app.js?v=13a8d84d"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

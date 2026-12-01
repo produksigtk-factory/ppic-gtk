@@ -28,6 +28,8 @@ const CONFIG = {
   MONITOR_SHEET: 'MONITORING_PO',  // tampilan di Google Sheet: diisi Apps Script sebagai tabel biasa (tanpa rumus berat)
   PR_SHEET: 'REKAP_PR',            // Purchase Request: satu baris = satu material di satu PR (tidak tersentuh upload Odoo)
   PR_LAMP_SHEET: 'LAMPIRAN_PR',
+  PR_ARSIP_SHEET: 'PR_ARSIP',      // PDF arsip PR (Formulir + Lampiran Perhitungan + Status PO + Lampiran), disimpan di folder Drive 'Arsip PR - PPIC GTK'
+  PR_ARSIP_FOLDER: 'Arsip PR - PPIC GTK',
   PR_STATUS_SHEET: 'PR_STATUS_PO',
   PR_HITUNG_SHEET: 'PR_HITUNG',     // Lampiran Perhitungan per material (JSON), dibekukan saat PR disimpan  // status PO outstanding per material, dibekukan saat PR disimpan (untuk Lampiran Status PO)    // daftar lampiran per Kode PR; file gambar disimpan di Google Drive (folder PR_LAMP_FOLDER)
   PR_LAMP_FOLDER: 'Lampiran PR - PPIC GTK',   // dibuat otomatis di folder yang sama dengan Sheet MONITORING PO (tidak dibagikan publik)
@@ -78,6 +80,7 @@ function doGet(e) {
     prLamp: readPrLamp_(ss, tz),
     prStatus: readPrStatus_(ss),
     prHitung: readPrHitung_(ss),
+    prArsip: readPrArsip_(ss, tz),
     readAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'),
   };
   putBig_(cache, 'po_main', out, 300);
@@ -156,6 +159,11 @@ function doPost(e) {
     if (action === 'saveFollowup') {
       saveFollowup_(ss, body, user, stamp, tz);
       return json_({ ok: true, time: stamp, followups: readFollowups_(ss, tz), editLog: readEditLog_(ss, tz, 300) });
+    }
+
+    if (action === 'savePrArsip') {
+      const f = savePrArsip_(ss, body.data || {}, user, stamp);
+      return json_({ ok: true, time: stamp, file: f, prArsip: readPrArsip_(ss, tz), editLog: readEditLog_(ss, tz, 300) });
     }
 
     if (action === 'addPrLamp' || action === 'delPrLamp') {
@@ -908,6 +916,37 @@ function readPrLamp_(ss, tz) {
   const sh = ss.getSheetByName(CONFIG.PR_LAMP_SHEET);
   if (!sh) return [];
   return readRows_(sh, LAMP_HEAD.length).map(r => [str_(r[0]), str_(r[1]), str_(r[2]), str_(r[3]), String(r[4] || ''), String(r[5] || ''), show_(r[6], tz), String(r[7] || '')]);
+}
+// [kodePr, fileId, nama, dibuat, oleh]
+function readPrArsip_(ss, tz) {
+  const sh = ss.getSheetByName(CONFIG.PR_ARSIP_SHEET);
+  if (!sh) return [];
+  return readRows_(sh, 5).map(r => [str_(r[0]), str_(r[1]), String(r[2] || ''), show_(r[3], tz), String(r[4] || '')]);
+}
+// HTML (isi sama dengan Print PR) → PDF di Drive. PDF lama untuk kode yang sama dipindah ke Sampah.
+function savePrArsip_(ss, d, user, stamp) {
+  const kode = str_(d.kodePr);
+  if (!kode) throw new Error('Kode PR wajib ada.');
+  if (!d.html) throw new Error('Isi PDF kosong.');
+  if (!readPr_(ss, ss.getSpreadsheetTimeZone()).some(r => r[0] === kode)) throw new Error('Kode PR ' + kode + ' tidak ada di Rekap PR.');
+  const parents = DriveApp.getFileById(ss.getId()).getParents();
+  const base = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+  const it = base.getFoldersByName(CONFIG.PR_ARSIP_FOLDER);
+  const folder = it.hasNext() ? it.next() : base.createFolder(CONFIG.PR_ARSIP_FOLDER);
+  const name = kode.replace(/\//g, '-') + ' - Arsip';
+  const pdf = Utilities.newBlob(String(d.html), 'text/html', name + '.html').getAs('application/pdf').setName(name + '.pdf');
+  const file = folder.createFile(pdf);
+  file.setDescription(kode + ' · arsip PR (dibekukan) · ' + stamp);
+  let sh = ss.getSheetByName(CONFIG.PR_ARSIP_SHEET);
+  if (!sh) { sh = ss.insertSheet(CONFIG.PR_ARSIP_SHEET); sh.getRange(1, 1, 1, 5).setValues([['KODE PR', 'FILE ID', 'NAMA FILE', 'DIBUAT', 'OLEH']]).setFontWeight('bold'); sh.setFrozenRows(1); sh.getRange('A:E').setNumberFormat('@'); }
+  const t = readRowsIdx_(sh, 5), i = t.rows.findIndex(r => str_(r[0]) === kode);
+  const row = [kode, file.getId(), file.getName(), stamp, user];
+  if (i >= 0) {
+    try { DriveApp.getFileById(str_(t.rows[i][1])).setTrashed(true); } catch (err) { /* file lama sudah tidak ada */ }
+    sh.getRange(t.rowNo[i], 1, 1, 5).setNumberFormat('@').setValues([row]);
+  } else sh.getRange(sh.getLastRow() + 1, 1, 1, 5).setNumberFormat('@').setValues([row]);
+  logEdit_(ss, [[stamp, user, 'Arsip PR', kode, '', 'Simpan PDF arsip', '', file.getName()]]);
+  return { id: file.getId(), name: file.getName(), url: file.getUrl() };
 }
 function prLampFolder_(ss) {
   const parents = DriveApp.getFileById(ss.getId()).getParents();

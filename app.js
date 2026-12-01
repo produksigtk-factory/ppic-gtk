@@ -368,6 +368,7 @@
     setPrStatus(data.prStatus || []);
     state.noPrHitungScript = !Array.isArray(data.prHitung);
     setPrHitung(data.prHitung || []);
+    state.hasPrArsip = Array.isArray(data.prArsip); state.prArsip = (data.prArsip || []).map((r) => ({ kodePr: r[0], fileId: r[1], name: r[2], time: r[3], by: r[4] }));
   }
   async function loadData(fresh) {
     if (!CFG.APPS_SCRIPT_URL) { showSetup(); return; }
@@ -7344,7 +7345,7 @@
       const stx = prStatusOf(kodePr), ht = prHitungOf(kodePr), gm = new Set(stx.filter((x) => x.po).map((x) => x.kode)), nm = new Set(stx.map((x) => x.kode)), mn = ht.filter((x) => x.data && x.data.minus).length, nl = prLampOf(kodePr).length;
       const names = act.slice(0, 3).map((x) => x.nama || x.kode).join(', ') + (act.length > 3 ? ` +${act.length - 3}` : '');
       const head = `<tr class="pr-grp${open ? ' is-open' : ''}${act.length ? '' : ' is-takeout'}" data-prg="${esc(kodePr)}">
-        <td class="pr-kc"><span class="pr-chev" aria-hidden="true">${open ? '▾' : '▸'}</span><button type="button" class="btn-link" data-openpr="${esc(kodePr)}" title="Buka formulir PR ini">${esc(kodePr)}</button>${prArch(kodePr) ? ' <span class="badge b-muted pr-arch" title="Arsip: dikunci, tidak bisa diubah atau dihapus. Lampiran memakai perhitungan terakhir yang tersimpan.">Arsip</span>' : ''}${ed && !prArch(kodePr) ? ` <button type="button" class="btn-link" data-editpr="${esc(kodePr)}">Ubah</button> <button type="button" class="btn-link danger pr-del" data-prdelall="${esc(kodePr)}" title="Hapus seluruh PR ini secara permanen">Hapus PR</button>` : ''}
+        <td class="pr-kc"><span class="pr-chev" aria-hidden="true">${open ? '▾' : '▸'}</span><button type="button" class="btn-link" data-openpr="${esc(kodePr)}" title="Buka formulir PR ini">${esc(kodePr)}</button>${prArch(kodePr) ? ` <span class="badge b-muted pr-arch" title="Arsip: dikunci, tidak bisa diubah atau dihapus. Lampiran memakai perhitungan terakhir yang tersimpan.">Arsip</span>${(() => { const a = (state.prArsip || []).find((x) => x.kodePr === kodePr); return a ? ` <a class="pr-arch-pdf" href="https://drive.google.com/file/d/${esc(a.fileId)}/view" target="_blank" rel="noopener" title="PDF arsip di Drive (${esc(a.time)})">PDF</a>` : ''; })()}` : ''}${ed && !prArch(kodePr) ? ` <button type="button" class="btn-link" data-editpr="${esc(kodePr)}">Ubah</button> <button type="button" class="btn-link danger pr-del" data-prdelall="${esc(kodePr)}" title="Hapus seluruh PR ini secara permanen">Hapus PR</button>` : ''}
           ${nm.size || ht.length ? `<small class="pr-lamps">${ht.length ? `${mn ? `<span class="pl-bad">${mn} minus</span>` : 'tidak minus'} · ` : ''}${nm.size ? `${gm.size} PO gantung / ${nm.size}` : ''}</small>` : ''}<button type="button" class="pr-lampbtn${nl ? ' has' : ''}" data-lamppr="${esc(kodePr)}" title="Lampiran PR (perhitungan, status PO & gambar)">${nl ? `📎 ${nl} lampiran` : 'Sertakan lampiran'}</button></td>
         <td class="date">${esc(prDateTxt(all[0] ? all[0].tanggal : ''))}</td>
         <td colspan="13" class="pr-gsum"><b>${act.length}</b> material${all.length - act.length ? ` <span class="muted">(+${all.length - act.length} batal)</span>` : ''} · ${esc(names)}${open ? '' : ' <span class="muted">· klik untuk lihat rincian</span>'}</td>
@@ -7648,6 +7649,7 @@
       .sort((a, b) => (a.date < b.date ? 1 : -1)).filter((x) => !seen.has(x.po) && seen.add(x.po)).slice(0, 15)
       .map((x) => `<option value="${esc(x.po)}">${esc(x.supplier)} · ${fmtDate(x.date)} · ${fmtNum(x.qty)} ${esc(x.uom)}</option>`).join('');
   }
+  if ($('prArsipBtn')) $('prArsipBtn').addEventListener('click', prArsipAll);
   $('prNew').addEventListener('click', () => {
     if (!state.edit.on) { toast('Masuk Mode edit dulu.'); return; }
     if (PRM() === 'lt') {
@@ -8221,10 +8223,11 @@
     const codes = new Set();
     B.M.forEach((o, c) => codes.add(c)); needS.forEach((o, c) => codes.add(c)); needF.forEach((o, c) => codes.add(c));
     if (CTL.show === 'all') { (P.stock || new Map()).forEach((v, c) => codes.add(c)); (state.rows || []).forEach((x) => { if (!x.cancel && !x.takeout && x.sisa > 1e-9) codes.add(x.code); }); }
-    const rows = [];
+    const rows = []; let ltSkip = 0;
     const stOf = (batas) => { if (!batas) return null; const d = ltDiff(batas, tgl); return d < 0 ? 'late' : d <= 7 ? 'now' : d <= 30 ? 'soon' : 'ok'; };
     codes.forEach((code) => {
       if (isFg(code) || kfIsEk(code) || MRP.byProduct.has(code)) return;
+      if (ctlLt(code).lt) { ltSkip++; return; }   // material LT Panjang dihitung di menu Material LT & Saran PO (cara hitung berbeda)
       const g = rmpmOf(code); if (!g) return;
       const d = prCalc(code, 'all', []); if (!d) return;
       const o = B.M.get(code);
@@ -8258,7 +8261,7 @@
       rows.push({ code, name: d.nama || m.name || code, uom: d.uom || m.uom || '', g, kat: m.kat || '', awal: d.awal, stokDate: d.stokDate, moPast: d.pakaiPast || 0, inc: d.incPast || 0, add: (d.addPast || 0) - (d.koreksi || 0), koreksi: d.koreksi || 0, addPast: d.addPast || 0,
         stokT, gantung: d.gantung || 0, moFut, planCur, addFut, ospo: d.ospo, poLate: d.poLate, poNone: d.poNone, sisa, pP, pS, pF, LT, st, used, d, sub: subEntries().has(code) });
     });
-    return { rows, B, tgl, cur, endCur, ms };
+    return { rows, B, tgl, cur, endCur, ms, ltSkip };
   }
   const CTL_ST = { late: ['Terlambat', 'ctl-late'], exp: ['Percepat PO', 'ctl-exp'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], ok: ['Aman', 'ctl-ok'] };
   async function renderCtl() {
@@ -8325,7 +8328,7 @@
     // kategori dari data
     const kats = [...new Set(R.rows.filter((r) => r.used || CTL.show === 'all').map((r) => r.kat).filter(Boolean))].sort();
     $('ctlKat').innerHTML = '<option value="">Semua kategori</option>' + kats.map((k) => `<option${k === CTL.kat ? ' selected' : ''}>${esc(k)}</option>`).join('');
-    const base = R.rows.filter((r) => (CTL.show === 'all' || r.used) && (!CTL.grp || r.g === CTL.grp) && (!CTL.kat || r.kat === CTL.kat) && (!CTL.ltOnly || r.LT.lt)
+    const base = R.rows.filter((r) => (CTL.show === 'all' || r.used) && (!CTL.grp || r.g === CTL.grp) && (!CTL.kat || r.kat === CTL.kat)
       && (!CTL.poWarn || r.poLate + r.poNone > 1e-9) && (!CTL.subOnly || subCodes().has(r.code)) && (!q || (r.code + ' ' + r.name).toLowerCase().includes(q)));
     const rows = base.filter((r) => !CTL.st || r.st === CTL.st);
     const { k, dir } = CTL.sort;
@@ -8349,7 +8352,7 @@
     const arrow = (c) => (c.sort ? `<span class="ctl-ar">${CTL.sort.k === c.sort ? (CTL.sort.dir > 0 ? '▲' : '▼') : '↕'}</span>` : '');
     $('ctlHead').innerHTML = `<tr><th class="pl-sticky pl-c1 ctl-s${CTL.sort.k === 'code' ? ' is-sort' : ''}" rowspan="2" data-sort="code">Material ${arrow({ sort: 'code' })}</th>${groups.map((g) => `<th colspan="${g.c.length}" class="ctl-gh m-start">${esc(g.g)}</th>`).join('')}</tr>
       <tr>${groups.map((g) => g.c.map((c, i) => `<th class="${c.num ? 'num ' : ''}${i === 0 ? 'm-start ' : ''}${c.sort ? 'ctl-s' : ''}${c.sort && CTL.sort.k === c.sort ? ' is-sort' : ''}"${c.sort ? ` data-sort="${c.sort}" title="Klik untuk urutkan"` : ''}>${c.h}${arrow(c)}</th>`).join('')).join('')}</tr>`;
-    $('ctlInfo').innerHTML = `Per tanggal aktif <b>${esc(fmtDate(R.tgl))}</b> · bulan aktif <b>${esc(monLabel(R.cur))}</b> (s/d ${esc(fmtDate(R.endCur))}) · stok upload ${esc(fmtDate(R.B.d0))} · data PO ${esc((state.lastUpload && (state.lastUpload.detTime || state.lastUpload.time)) || '–')}. Rata-rata Sell In ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))} (${R.ms.length} bulan)${CTL.lastSo ? `, SO terakhir ${esc(fmtDate(CTL.lastSo))}` : ''}. Forecast ${esc(monLabel(CTL.fm))}. Lead time: LT Panjang sesuai menu Material LT, lainnya ${CTL_LT_DEF} hari. <b>${nf.format(rows.length)}</b> material ditampilkan.${(CTL.soErr || []).length ? ` <span class="pl-bad">${esc(CTL.soErr.join('; '))}</span>` : ''}`;
+    $('ctlInfo').innerHTML = `Per tanggal aktif <b>${esc(fmtDate(R.tgl))}</b> · bulan aktif <b>${esc(monLabel(R.cur))}</b> (s/d ${esc(fmtDate(R.endCur))}) · stok upload ${esc(fmtDate(R.B.d0))} · data PO ${esc((state.lastUpload && (state.lastUpload.detTime || state.lastUpload.time)) || '–')}. Rata-rata Sell In ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))} (${R.ms.length} bulan)${CTL.lastSo ? `, SO terakhir ${esc(fmtDate(CTL.lastSo))}` : ''}. Forecast ${esc(monLabel(CTL.fm))}. Lead time ${CTL_LT_DEF} hari. ${R.ltSkip ? `${nf.format(R.ltSkip)} material LT Panjang tidak ditampilkan di sini — lihat menu <a href="#/prlt/material">Material LT &amp; Saran PO</a>. ` : ''}<b>${nf.format(rows.length)}</b> material ditampilkan.${(CTL.soErr || []).length ? ` <span class="pl-bad">${esc(CTL.soErr.join('; '))}</span>` : ''}`;
     $('ctlRows').innerHTML = rows.slice(0, 600).map((r, i) => `<tr class="row ctl-r-${r.st}" data-ci="${i}" tabindex="0">
       <td class="pl-sticky pl-c1"><b class="mono">${esc(r.code)}</b> <span class="pj-uom">${esc(r.uom)}</span>${r.LT.lt ? '<span class="ctl-lt">LT Panjang</span>' : ''}<small>${esc(r.name)}</small>${subBadge(r.code, r.d.subIn, r.d.subOut, fq)}</td>
       ${groups.map((g) => g.c.map((c, j) => `<td class="${c.num ? 'num ' : ''}${j === 0 ? 'm-start ' : ''}${c.cls || ''} ctl-c" data-cf="${c.key}" title="Klik untuk lihat sumber angka">${c.f(r, F)}</td>`).join('')).join('')}</tr>`).join('')
@@ -8457,10 +8460,10 @@
     $('ctlFm').addEventListener('change', () => { CTL.fm = $('ctlFm').value; rp(); });
     $('ctlKpi').addEventListener('click', (e) => { const b = e.target.closest('[data-ctlst]'); if (!b) return; CTL.st = !b.dataset.ctlst || CTL.st === b.dataset.ctlst ? '' : b.dataset.ctlst; rp(); });
     $('ctlKat').addEventListener('change', () => { CTL.kat = $('ctlKat').value; rp(); });
-    [['ctlLtOnly', 'ltOnly'], ['ctlPoWarn', 'poWarn'], ['ctlSubOnly', 'subOnly']].forEach(([id, k]) => $(id).addEventListener('change', () => { CTL[k] = $(id).checked; rp(); }));
+    [['ctlPoWarn', 'poWarn'], ['ctlSubOnly', 'subOnly']].forEach(([id, k]) => $(id).addEventListener('change', () => { CTL[k] = $(id).checked; rp(); }));
     $('ctlView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; CTL.view = b.dataset.v; rp(); const w = $('ctlTable').closest('.table-wrap'); if (w) w.scrollLeft = 0; });
     $('ctlHead').addEventListener('click', (e) => { const th = e.target.closest('[data-sort]'); if (!th) return; const k = th.dataset.sort; CTL.sort = CTL.sort.k === k ? { k, dir: -CTL.sort.dir } : { k, dir: ['ospo', 'stokT', 'sq', 'fq', 'lt'].includes(k) ? -1 : 1 }; rp(); });
-    $('view-pr-control').addEventListener('click', (e) => { if (e.target.id !== 'ctlReset') return; Object.assign(CTL, { q: '', grp: '', kat: '', st: '', ltOnly: false, poWarn: false, subOnly: false }); $('ctlQ').value = ''; $('ctlGrp').value = ''; ['ctlLtOnly', 'ctlPoWarn', 'ctlSubOnly'].forEach((id) => { $(id).checked = false; }); rp(); });
+    $('view-pr-control').addEventListener('click', (e) => { if (e.target.id !== 'ctlReset') return; Object.assign(CTL, { q: '', grp: '', kat: '', st: '', poWarn: false, subOnly: false }); $('ctlQ').value = ''; $('ctlGrp').value = ''; ['ctlPoWarn', 'ctlSubOnly'].forEach((id) => { $(id).checked = false; }); rp(); });
     $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (!tr) return; const td = e.target.closest('[data-cf]'), r = CTL.vis[Number(tr.dataset.ci)]; if (td) ctlSrc(r, td.dataset.cf); else ctlDetail(r); });
     $('ctlRows').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
     $('ctlXls').addEventListener('click', ctlExport);
@@ -9537,6 +9540,30 @@
   }
   document.addEventListener('click', (e) => { const l = e.target.closest('[data-lamppr]'); if (l) prLampDialog(l.dataset.lamppr); });
   // Halaman lampiran untuk cetak (setelah formulir)
+  // Simpan PDF arsip PR ke Drive (isi = Print PR: Formulir + Lampiran Perhitungan + Status PO + Penggunaan Material + Lampiran gambar)
+  let prCssP = null;
+  async function prArsipHtml(g) {
+    if (!prCssP) prCssP = fetch('style.css', { cache: 'no-store' }).then((r) => r.text());
+    const css = (await prCssP).replace(/@media print/g, '@media all') + '\n#prPrintRoot{display:block!important}body{background:#fff;margin:12mm}';
+    const lamp = await prLampPrintHtml(g.kodePr);
+    const body = `<div class="pr-paper is-print">${prSheet(g, true)}</div>${!state.noPrHitungScript ? prHitungHtml(g, true) : ''}${!state.noPrStatusScript ? prStatusHtml(g, true) : ''}${!state.noPrHitungScript ? prUseHtml(g, true) : ''}${lamp}`
+      .replace(/src="assets\//g, `src="${location.origin}/assets/`);
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(g.kodePr)} - Arsip</title><style>${css}</style></head><body class="printing-pr"><div id="prPrintRoot">${body}</div><p style="font-size:10px;color:#666">Arsip dibekukan ${esc(todayStr())} dari website PPIC Gondowangi.</p></body></html>`;
+  }
+  async function prArsipAll() {
+    if (!state.edit.on) { toast('Masuk Mode edit dulu (PIN Monitoring PO).'); return; }
+    if (!state.hasPrArsip) { toast('Apps Script MONITORING PO perlu diperbarui (versi dengan PR_ARSIP).'); return; }
+    const list = prGroups().filter((g) => prArch(g.kodePr));
+    const btn = $('prArsipBtn'); btn.disabled = true; let ok = 0; const errs = [];
+    for (const g of list) {
+      btn.textContent = `Menyimpan ${g.kodePr}… (${ok + errs.length + 1}/${list.length})`;
+      try { const html = await prArsipHtml(g); const res = await api('savePrArsip', { data: { kodePr: g.kodePr, html } }); state.prArsip = (res.prArsip || []).map((r) => ({ kodePr: r[0], fileId: r[1], name: r[2], time: r[3], by: r[4] })); ok++; }
+      catch (e) { errs.push(`${g.kodePr}: ${e.message}`); }
+    }
+    btn.disabled = false; btn.textContent = 'Simpan PDF arsip ke Drive';
+    renderPrRekap();
+    toast(errs.length ? `${ok} PDF tersimpan; gagal: ${errs.join('; ')}` : `${ok} PDF arsip tersimpan di Drive (folder "Arsip PR - PPIC GTK").`);
+  }
   async function prLampPrintHtml(kodePr) {
     const L = prLampOf(kodePr);
     const urls = await Promise.all(L.map((x) => prLampImg(x.id).catch(() => '')));
