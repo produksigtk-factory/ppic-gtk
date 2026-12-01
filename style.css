@@ -2528,3 +2528,6 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .pr-ed.is-manual tr.pr-row-auto .pr-calcn { display: block; }
 .pr-ed tr.pr-row-auto > td:first-child { box-shadow: inset 3px 0 0 var(--brand, #1e6b3a); }
 .pr-src .prb-sel { display: block; margin-top: 6px; max-width: 100%; }
+.pr-ed td.pr-mv { white-space: nowrap; }
+.pr-ed td.pr-mv .btn-link { padding: 0 3px; font-size: 15px; }
+.pr-ed td.pr-mv .btn-link[disabled] { opacity: .25; cursor: default; }

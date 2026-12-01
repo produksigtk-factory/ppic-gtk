@@ -7584,11 +7584,11 @@
       <td class="pr-tb"><select data-k="tb" aria-label="Tambalan bulan tanpa plan" title="Sumber tambalan bulan depan yang belum ada plan. Otomatis = Forecast; L6M bila material ini tidak punya forecast atau Forecast lebih dari 1,5× L6M.">${Object.entries(PR_TB).map(([v, t]) => `<option value="${v}"${r.tb === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
       <td><input data-k="nama" value="${esc(r.nama)}" aria-label="Nama item"></td><td><input data-k="jenis" value="${esc(r.jenis)}" class="pr-in-s" aria-label="Jenis"></td>
       <td><input data-k="note" value="${esc(r.note)}" class="pr-in-s" aria-label="Note"></td>
-      ${PR_NUM.map((k) => `<td><input${k === 'stok' ? ` title="Otomatis: stok upload pertama di bulan berjalan. Boleh diubah; kosongkan untuk kembali otomatis."` : k === 'butuh' ? ` title="Otomatis: Kebutuhan Material s/d MPS terakhir. Boleh diubah; kosongkan untuk kembali otomatis."` : ''} data-k="${k}" value="${esc(r[k] === '' || r[k] === undefined ? '' : String(r[k]))}" inputmode="decimal" class="pr-in-n${(k === 'kurang' && !r.kurangManual) || (k === 'ospo' && r.ospoAuto) || (k === 'butuh' && r.butuhAuto) ? ' is-auto' : ''}${k === 'stok' && r.stokAuto ? ' is-auto' : ''}" aria-label="${k}"${k === 'kurang' ? ' title="Otomatis: Stok Awal + Incoming + OS PO − Kebutuhan − ADD/FOH/RS. Boleh diubah; kosongkan untuk kembali otomatis."' : k === 'ospo' ? ' title="Otomatis: total sisa PO outstanding (Monitoring PO) saat kode diisi. Boleh diubah; kosongkan untuk kembali otomatis."' : ''}>${k === 'buka' ? `<div class="pr-moq" data-moq="${i}">${prMoqHtml(r, i)}</div>` : k === 'stok' ? '<div class="pr-calcn"></div>' : ''}</td>`).join('')}
+      ${PR_NUM.map((k) => `<td><input${k === 'stok' ? ` title="Otomatis: stok upload pertama di bulan berjalan. Boleh diubah; kosongkan untuk kembali otomatis."` : k === 'butuh' ? ` title="Otomatis: Kebutuhan Material s/d MPS terakhir. Boleh diubah; kosongkan untuk kembali otomatis."` : ''} data-k="${k}" value="${esc(r[k] === '' || r[k] === undefined ? '' : String(r[k]))}" inputmode="decimal" class="pr-in-n${(k === 'kurang' && !r.kurangManual) || (k === 'ospo' && r.ospoAuto) || (k === 'butuh' && r.butuhAuto) ? ' is-auto' : ''}${k === 'stok' && r.stokAuto ? ' is-auto' : ''}" aria-label="${k}"${k === 'kurang' ? ' title="Otomatis: Stok Awal + Incoming + OS PO − Kebutuhan − ADD/FOH/RS. Boleh diubah; kosongkan untuk kembali otomatis."' : k === 'ospo' ? ' title="Otomatis: total sisa PO outstanding (Monitoring PO) saat kode diisi. Boleh diubah; kosongkan untuk kembali otomatis."' : ''}>${k === 'buka' ? `<div class="pr-moq" data-moq="${i}">${prMoqHtml(r, i)}</div>` : k === 'stok' ? `<div class="pr-calcn"${r._cnt ? ` title="${esc(r._cnt)}"` : ''}>${esc(r._cn || '')}</div>` : ''}</td>`).join('')}
       <td class="pr-kir">${r.kirimWarn ? `<small class="pl-bad pr-kirw" title="${esc(r.kirimWarn)}">⚠ lebih lambat dari kebutuhan</small>` : ''}${r.sched ? `<span class="pr-schs">${r.sched.length} jadwal</span>` : `<input type="date" data-k="kirim" value="${esc(r.kirim || '')}" aria-label="Tanggal kirim">`}<button type="button" class="btn-link pr-splitb" data-split="${i}" title="${r.sched ? 'Tambah jadwal kirim' : 'Pecah jadwal kirim: beberapa tanggal dengan qty masing-masing'}">${r.sched ? '+ jadwal' : 'Split'}</button></td>
       <td><input data-k="pos" value="${esc(r.pos.join(', '))}" list="prEdPo${i}" class="pr-in-po" placeholder="PO… , PO…" aria-label="No PO"><datalist id="prEdPo${i}">${prPoSuggest(r.kode, D.tanggal)}</datalist></td>
       <td><select data-k="status" aria-label="Status"><option${r.status !== 'Batal' ? ' selected' : ''}>Aktif</option><option${r.status === 'Batal' ? ' selected' : ''}>Batal</option></select></td>
-      <td><button type="button" class="btn-link danger" data-rm="${i}" title="Hapus baris (belum tersimpan)">×</button></td></tr>`;
+      <td class="pr-mv"><button type="button" class="btn-link" data-mv="${i}" data-dir="-1" title="Naikkan baris"${i === 0 ? ' disabled' : ''} aria-label="Naikkan baris ${i + 1}">↑</button><button type="button" class="btn-link" data-mv="${i}" data-dir="1" title="Turunkan baris"${i === D.rows.length - 1 ? ' disabled' : ''} aria-label="Turunkan baris ${i + 1}">↓</button><button type="button" class="btn-link danger" data-rm="${i}" title="Hapus baris (belum tersimpan)">×</button></td></tr>`;
     D.rows.forEach((r) => {
       r.sched = prSched(r.kirim);
       r.ospoManual = !(prNum(r.ospo) === '' || prNum(r.ospo) === null); r.ospoAuto = false;
@@ -7605,7 +7605,7 @@
         ${r.sched.map((x, j) => `<span class="pr-schi"><input type="date" data-sd="${j}" value="${esc(x.d)}" aria-label="Tanggal kirim ${j + 1}"><input data-sq="${j}" value="${esc(x.q === '' ? '' : String(x.q))}" inputmode="decimal" placeholder="Qty" aria-label="Qty kirim ${j + 1}"><button type="button" class="btn-link danger" data-sx="${j}" title="Hapus jadwal ini">×</button></span>`).join('')}
         <span class="pr-schsum ${ok ? 'is-ok' : 'is-bad'}">Total ${prNumTxt(tot) || 0}${bk ? ` / Jumlah Buka PO ${prNumTxt(bk)}` : ''}${ok ? ' ✓' : bk ? ` · selisih ${prNumTxt(tot - bk)}` : ' · Jumlah Buka PO kosong (diisi otomatis = total)'}</span></div></td></tr>`;
     };
-    const paint = () => { $('dlgBody').querySelector('#prEdRows').innerHTML = D.rows.map((r, i) => rowHtml(r, i) + schedRow(r, i)).join(''); const hi = D.rows.findIndex((r) => r.histOpen); $('dlgBody').querySelector('#prHisPanel').innerHTML = hi >= 0 ? prHistRow(D.rows[hi], hi) : ''; };
+    const paint = () => { $('dlgBody').querySelectorAll('#prEdRows tr[data-i] .pr-calcn').forEach((x) => { const r = (D._shown || [])[Number(x.closest('tr').dataset.i)]; if (r) { r._cn = x.textContent; r._cnt = x.title; } }); D._shown = D.rows.slice(); $('dlgBody').querySelector('#prEdRows').innerHTML = D.rows.map((r, i) => rowHtml(r, i) + schedRow(r, i)).join(''); const hi = D.rows.findIndex((r) => r.histOpen); $('dlgBody').querySelector('#prHisPanel').innerHTML = hi >= 0 ? prHistRow(D.rows[hi], hi) : ''; };
     const paintSum = (i) => { const tr = $('dlgBody').querySelector(`.pr-schr[data-si="${i}"]`); if (!tr) return; const tmp = document.createElement('tbody'); tmp.innerHTML = schedRow(D.rows[i], i); tr.querySelector('.pr-schsum').replaceWith(tmp.querySelector('.pr-schsum')); };
     openDialog({
       title: kodePr ? `Ubah ${kodePr}` : 'Tambah PR baru', ok: 'Simpan PR', wide: true,
@@ -7734,7 +7734,7 @@
       body.querySelectorAll('#prMode [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === D.mode)));
       D.rows.forEach((r) => { r._modeManual = D.mode === 'manual' && !r._forceAuto; });
       const t = body.querySelector('table.pr-ed'); if (t) t.classList.toggle('is-manual', D.mode === 'manual');
-      body.querySelectorAll('#prEdRows .pr-calcn').forEach((x) => { if (D.mode === 'manual') x.textContent = ''; });
+      body.querySelectorAll('#prEdRows .pr-calcn').forEach((x) => { const r = D.rows[Number(x.closest('tr').dataset.i)]; if (D.mode === 'manual' && !(r && r._forceAuto)) { x.textContent = ''; if (r) r._cn = ''; } });
     };
     body.querySelector('#prMode').addEventListener('click', (e) => {
       const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === D.mode) return;
@@ -7788,6 +7788,12 @@
       if (seq !== dlgSeq) return; const g = e.target.closest('[data-subgo]'); if (!g) return;
       const tr = g.closest('tr'), inp = tr && tr.querySelector('[data-k=kode]'); if (!inp) return;
       inp.value = g.dataset.subgo; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    body.addEventListener('click', (e) => { // urutan baris = urutan No di PR
+      if (seq !== dlgSeq) return; const b = e.target.closest('[data-mv]'); if (!b || b.disabled) return;
+      const i = Number(b.dataset.mv), j = i + Number(b.dataset.dir); if (j < 0 || j >= D.rows.length) return;
+      const t = D.rows[i]; D.rows[i] = D.rows[j]; D.rows[j] = t; paint();
+      const nb = $('dlgBody').querySelector(`[data-mv="${j}"][data-dir="${b.dataset.dir}"]`); if (nb && !nb.disabled) nb.focus();
     });
     body.addEventListener('click', (e) => { if (seq !== dlgSeq) return; const b = e.target.closest('[data-rm]'); if (!b) return; D.rows.splice(Number(b.dataset.rm), 1); if (!D.rows.length) D.rows.push(prBlank()); paint(); });
   }
