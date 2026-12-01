@@ -8264,7 +8264,16 @@
         const doi = sisa / q, habis = sisa <= 0 ? (habisP || endCur) : ltAddDays(endCur, doi * 30), batas = ltAddDays(habis, -LT.d);
         return { q, doi, habis, batas, st: stOf(batas), src: x.src, fromOld: x.fromOld };
       };
-      const pS = pat(needS), pF = pat(needF);
+      const pS = pat(needS);
+      // Terhadap Forecast: forecast bulan aktif penuh × BoM menggantikan plan. Tersedia = Stok Terkini − gantung + OS PO
+      const pF = (() => {
+        const x = needF.get(code), q = x ? x.q : 0, avail = stokT - (d.gantung || 0) + d.ospo;
+        if (!(q > 1e-9)) return { q: 0, avail, sisa: null, habis: '', batas: '', st: null, src: x ? x.src : null };
+        const sisaF = avail - q, m0 = cur + '-01', start = tm > m0 ? tm : m0, days = ltDiff(endCur, m0) + 1, rate = q / days;
+        const habis = sisaF < -1e-9 ? ltAddDays(start, Math.max(0, Math.floor(avail / rate))) : ltAddDays(endCur, (sisaF / q) * 30);
+        const batas = ltAddDays(habis, -LT.d);
+        return { q, avail, sisa: sisaF, doi: sisaF / q, habis, batas, st: stOf(batas), src: x.src, fromOld: x.fromOld };
+      })();
       // habis sebelum PO datang, padahal OS PO cukup sampai akhir bulan → yang perlu: percepat / follow up PO, bukan buka PO baru
       const pP = { habis: habisP, batas: habisP ? ltAddDays(habisP, -LT.d) : '', st: habisP ? (sisa >= -1e-9 && d.ospo > 1e-9 ? 'exp' : stOf(ltAddDays(habisP, -LT.d))) : 'ok' };
       const rank = { late: 0, exp: 1, now: 2, soon: 3, pr: 4, ok: 5 };
@@ -8274,10 +8283,10 @@
       if (prp) {
         const s2 = sisa + prp.q, alt = (N) => { const x = N.get(code), q = x ? x.q : 0; if (!(q > 1e-9)) return 'ok'; const h = s2 <= 0 ? endCur : ltAddDays(endCur, (s2 / q) * 30); return stOf(ltAddDays(h, -LT.d)); };
         const altP = habisP && minRun + prp.q < -1e-9 ? 'late' : 'ok';
-        if (st !== 'ok' && [alt(needS), alt(needF), altP].every((x) => x === 'ok')) st = 'pr';
+        if (st !== 'ok' && [alt(needS), pF.q > 0 && pF.sisa + prp.q < -1e-9 ? 'late' : 'ok', altP].every((x) => x === 'ok')) st = 'pr';
         if (pP.st !== 'ok' && altP === 'ok') pP.st = 'pr';
         if (pS.st && pS.st !== 'ok' && alt(needS) === 'ok') pS.st = 'pr';
-        if (pF.st && pF.st !== 'ok' && alt(needF) === 'ok') pF.st = 'pr';
+        if (pF.st && pF.st !== 'ok' && pF.sisa + prp.q >= -1e-9) pF.st = 'pr';
       }
       const used = !!(o || needS.has(code) || needF.has(code));
       const m = MRP.master.get(code) || {};
@@ -8297,7 +8306,7 @@
     // bawaan: rata-rata 6 bulan sebelum bulan aktif; forecast = bulan aktif (atau bulan forecast terakhir yang ada)
     if (!CTL.to) { CTL.to = addMonth(C.cur, -1); CTL.from = addMonth(C.cur, -6); }
     const fms = [...(CTL.fctMonths || [])].sort();
-    if (!CTL.fm) CTL.fm = fms.includes(C.cur) ? C.cur : fms[fms.length - 1] || C.cur;
+    CTL.fm = C.cur;   // Terhadap Forecast = forecast bulan aktif penuh
     const mOpt = (sel, list) => list.map((b) => `<option value="${b}"${b === sel ? ' selected' : ''}>${esc(monLabel(b))}</option>`).join('');
     const soMs = []; for (let b = addMonth(C.cur, -18); b <= C.cur; b = addMonth(b, 1)) soMs.push(b);
     $('ctlFrom').innerHTML = mOpt(CTL.from, soMs); $('ctlTo').innerHTML = mOpt(CTL.to, soMs); $('ctlFm').innerHTML = mOpt(CTL.fm, fms.length ? fms : [C.cur]);
@@ -8324,7 +8333,13 @@
       { key: 'plan', h: 'Habis tanggal', sort: 'pbatas', f: (r, F) => (r.pP.habis ? `<b class="pl-bad">${F.dt(r.pP.habis)}</b>` : '<span class="muted">cukup s/d akhir bulan</span>') },
       { key: 'plan', h: 'Batas buka PO<small>habis − 21 hari</small>', f: (r, F) => (r.pP.habis ? F.dt(r.pP.batas) : '<span class="muted">–</span>') },
       { key: 'status', h: 'Status', sort: 'st', f: (r, F) => F.st(ctlSt(r)) }]);
-    const P0 = CTL.mode === 'so' ? 'pS' : 'pF', k = CTL.mode === 'so' ? 's' : 'f', M = ctlMode();
+    if (CTL.mode === 'fct') return CTL_BASE.concat([
+      { key: 'f', h: `Kebutuhan Forecast<small>${esc(monLabel(CTL.fm))} penuh × BoM</small>`, num: 1, sort: 'fq', f: (r, F) => F.q(r.pF, 1) },
+      { key: 'f', h: `Sisa akhir ${esc(monShort(CTL.fm))}<small>tersedia − forecast</small>`, num: 1, sort: 'fsisa', cls: 'ctl-sisa', f: (r) => (r.pF.q > 0 ? `<b class="${r.pF.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.pF.sisa)}</b>` : '') },
+      { key: 'f', h: 'Habis tanggal', sort: 'fbatas', f: (r, F) => (r.pF.q > 0 ? (r.pF.sisa < -1e-9 ? `<b class="pl-bad">${F.dt(r.pF.habis)}</b>` : `${F.dt(r.pF.habis)}<small>cukup ${nf.format(Math.round(r.pF.doi * 10) / 10)} bln sesudah ${esc(monShort(CTL.fm))}</small>`) : '') },
+      { key: 'f', h: 'Batas buka PO<small>habis − 21 hari</small>', f: (r, F) => (r.pF.q > 0 ? F.dt(r.pF.batas) : '') },
+      { key: 'status', h: 'Status', sort: 'st', f: (r, F) => F.st(ctlSt(r)) }]);
+    const P0 = 'pS', k = 's', M = ctlMode();
     return CTL_BASE.concat([CTL_SISA,
       { key: k, h: `Kebutuhan /bulan<small>${esc(M.lbl)} × BoM</small>`, num: 1, sort: k + 'q', f: (r, F) => F.q(r[P0], k === 'f') },
       { key: k, h: 'DOI<small>Sisa ÷ kebutuhan</small>', num: 1, sort: k + 'doi', f: (r, F) => F.doi(r[P0]) },
@@ -8338,7 +8353,7 @@
     switch (k) {
       case 'code': return r.code; case 'stokT': return r.stokT; case 'ospo': return r.ospo; case 'sisa': return r.sisa;
       case 'pbatas': return r.pP.batas || '9999'; case 'sq': return r.pS.q; case 'sdoi': return r.pS.q > 0 ? r.pS.doi : Infinity; case 'sbatas': return r.pS.batas || '9999';
-      case 'fq': return r.pF.q; case 'fdoi': return r.pF.q > 0 ? r.pF.doi : Infinity; case 'fbatas': return r.pF.batas || '9999';
+      case 'fq': return r.pF.q; case 'fsisa': return r.pF.q > 0 ? r.pF.sisa : Infinity; case 'fdoi': return r.pF.q > 0 ? r.pF.doi : Infinity; case 'fbatas': return r.pF.batas || '9999';
       case 'lt': return r.LT.d; case 'prq': return r.prp ? r.prp.q : 0; default: { const M = ctlMode(), b = M.p === 'pP' ? r.pP.batas : r[M.p].batas; return CTL_RANK[ctlSt(r)] * 1e5 + (Date.parse(b || '9999-12-31') || 9e12) / 864e5 / 1e5; }
     }
   };
@@ -8356,8 +8371,9 @@
     CTL.vis = rows;
     const cnt = {}; base.forEach((r) => { const t = ctlSt(r); cnt[t] = (cnt[t] || 0) + 1; });
     document.querySelectorAll('#ctlMode [data-m]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === CTL.mode)));
-    $('ctlPerSo').hidden = CTL.mode !== 'so'; $('ctlPerF').hidden = CTL.mode !== 'fct';
+    $('ctlPerSo').hidden = CTL.mode !== 'so'; $('ctlPerF').hidden = true;
     $('ctlHow').innerHTML = CTL.mode === 'plan' ? '<b>Terhadap Plan:</b> Stok Terkini − Stok Gantung + OS PO − MO belum lewat − sisa plan tanpa MO − ADD mendatang = <b>Sisa akhir bulan aktif</b>. Bila saldo minus di tengah bulan → <b>Habis tanggal</b>; batas buka PO = habis − 21 hari.'
+      : CTL.mode === 'fct' ? `<b>Terhadap Forecast:</b> Stok Terkini − Stok Gantung + OS PO − <b>Forecast ${esc(monLabel(CTL.fm))} (sebulan penuh) × BoM</b> = Sisa akhir ${esc(monLabel(CTL.fm))}. Forecast menggantikan plan sebagai kebutuhan bulan ini (dianggap terpakai rata per hari). Minus → <b>Habis tanggal</b> di bulan ini; plus → cukup berapa bulan sesudahnya. Batas buka PO = habis − 21 hari.`
       : `<b>Terhadap ${CTL.mode === 'so' ? 'L6M (rata-rata Sell In)' : 'Forecast'}:</b> Sisa akhir bulan aktif (hasil Terhadap Plan) dibandingkan kebutuhan per bulan dari ${CTL.mode === 'so' ? `rata-rata SO ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))}` : `forecast ${esc(monLabel(CTL.fm))}`} × BoM. <b>DOI</b> = Sisa ÷ kebutuhan per bulan (bulan). <b>Habis</b> = akhir bulan aktif + DOI × 30 hari. <b>Batas buka PO</b> = habis − 21 hari.`;
     $('ctlKpi').innerHTML = ['late', 'exp', 'now', 'soon', 'pr', 'ok'].concat(CTL.mode === 'plan' ? [] : ['na']).filter((s2) => CTL.mode === 'plan' || s2 !== 'exp').map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
       + (CTL.st ? '<button type="button" class="btn-link" data-ctlst="">Tampilkan semua status</button>' : '');
