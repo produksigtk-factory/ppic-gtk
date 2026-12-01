@@ -8145,7 +8145,9 @@
    * Lead time: material LT Panjang = LT-nya (bulan × 30 hari), lainnya 21 hari. Status: Terlambat / Segera ≤ 7 hari / Siapkan ≤ 30 hari / Aman */
   const CTL = { q: '', grp: '', kat: '', ltOnly: false, poWarn: false, subOnly: false, view: 'full', sort: { k: 'st', dir: 1 }, st: '', show: 'used', from: '', to: '', fm: '', data: null, so: null, fct: null, err: '' };
   const CTL_LT_DEF = 21;
-  const GABUNG_DEF = [['BHAD001', 'BHAD011', ''], ['BHAC001', 'BHAC011', '']];
+  // bawaan bila Apps Script MRP belum punya SO_GABUNG_KODE (isi sama dengan tab di Sheet MRP)
+  const GABUNG_DEF = [['BHAD001', 'BHAD011'], ['BHAC001', 'BHAC011'], ['MMAS062', 'GMBA001'], ['MMAS006', 'GMBA001'], ['MMAS012', 'GMBB001'], ['MMAS001', 'GMBB001'], ['MMAS022', 'GMBC001'], ['MMAS021', 'GMBC001'], ['MMAS002', 'GMBC001'],
+    ['MMAS032', 'GMBD001'], ['MMAS005', 'GMBD001'], ['MMAS009', 'GMBF001'], ['MMAS008', 'GMBE001'], ['MMBU001', 'GMCA001'], ['MMBU002', 'GMCB001'], ['MMBU005', 'GMCE001']];
   function setGabung(list) { P.gabung = (list || []).map((r) => ({ lama: String(r[0] || '').trim(), baru: String(r[1] || '').trim(), cat: r[2] || '', time: r[3] || '' })).filter((x) => x.lama && x.baru); }
   const ctlLt = (code) => { const x = (P.lt || []).find((y) => y.aktif && y.kode === code); return x && x.lt > 0 ? { d: Math.round(x.lt * 30), lt: true, bln: x.lt } : { d: CTL_LT_DEF, lt: false }; };
   const ctlEndOf = (b) => { const L = (P.monthWeeks && P.monthWeeks.get(b)) || []; return L.length ? L[L.length - 1].end : `${b}-${String(ltDays(b)).padStart(2, '0')}`; };
@@ -8157,12 +8159,15 @@
     const out = new Map(), add = (mat, src, q) => { if (!(q > 0)) return; let m = out.get(mat); if (!m) { m = new Map(); out.set(mat, m); } m.set(src, (m.get(src) || 0) + q); };
     if (planUnit(sku) === 'pcs') {
       const b = activeBom(sku), banded = /banded/i.test((b && b.name) || (P.skus.get(sku) || {}).name || '');
+      // jenis kemasan yang sudah ada langsung di BoM rakitan (mis. Dus KIT, Shrink, Masterbox) menggantikan kemasan sejenis milik SKU isinya
+      const typ = (nm) => String(nm || '').trim().toLowerCase().split(/\s+/)[0];
+      const own = new Set(b && b.batch ? b.comps.filter((c) => !isFg(c.code) && !MRP.byProduct.has(c.code)).map((c) => typ(c.name || (MRP.master.get(c.code) || {}).name)) : []);
       if (b && b.batch && depth < 3) {
         b.comps.forEach((c) => {
           if (!isFg(c.code)) return;
           if (banded && /hair\s*mask/i.test(c.name || (MRP.master.get(c.code) || {}).name || '')) return;   // gratis
           const f = (Number(c.qty) || 0) / b.batch;
-          ctlPer(c.code, depth + 1).forEach((m, mat) => m.forEach((q, src) => add(mat, src, q * f)));
+          ctlPer(c.code, depth + 1).forEach((m, mat) => { if (own.has(typ((MRP.master.get(mat) || {}).name))) return; m.forEach((q, src) => add(mat, src, q * f)); });
         });
       }
       rkLines(sku).forEach((l) => { if (l.src === 'RAKITAN' && l.kind === 'leaf' && P.pakai && P.pakai.has(sku + '|RAKITAN|' + l.code)) add(l.code, sku, l.q); });
