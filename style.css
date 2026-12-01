@@ -2541,3 +2541,15 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .dlg-full .pr-ed td .pr-calcn { min-width: 150px; max-width: 230px; }
 .dlg-full .pr-ed input[data-k=nama] { min-width: 210px; }
 .dlg-full .pr-ed .pr-subw { max-width: 170px; }
+/* Cetak ringkas: blok rincian per material */
+.lp-blk { border-top: 1px solid #c9cfc9; padding: 8px 0 6px; font-size: 13px; break-inside: avoid; page-break-inside: avoid; }
+.lp-blk p { margin: 3px 0; line-height: 1.4; }
+.lp-blk-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lp-blk-h > span:last-child { margin-left: auto; font-weight: 600; }
+.lp-blk-n { color: #333; }
+table.lp-mini { border-collapse: collapse; margin: 4px 0; font-size: 12.5px; }
+table.lp-mini th, table.lp-mini td { border: 1px solid #d7dcd7; padding: 2px 6px; white-space: nowrap; }
+table.lp-mini thead th { background: #f2f5f2; font-weight: 600; }
+table.lp-mini thead th small { display: block; font-weight: 400; color: #666; font-size: 10.5px; }
+table.lp-mini tbody th { text-align: left; font-weight: 500; background: #fafbfa; }
+table.lp-mini tr.lp-mini-s td { font-weight: 700; }

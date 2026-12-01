@@ -10011,7 +10011,41 @@
       ${DD.map(({ r, d }) => { const isLt = d && d.v === 'lt', U = isLt ? { rows: (d.rows || []).map((x) => Object.assign({}, x, { need: x.needM !== undefined ? x.needM : x.need })) } : d && d.use, L = U && U.rows ? U.rows.filter((x) => x.need > 0).sort((a, b) => b.need - a.need) : []; const tot = L.reduce((t, x) => t + x.need, 0), set = isLt ? Number(d.use) || 0 : U && U.rows ? U.rows.reduce((t, x) => t + (x.setara || 0), 0) : 0;
         return `<tr><td><b>${esc(r.kode)}</b></td><td>${esc((d && d.nama) || r.nama)}</td><td>${L.length ? L.slice(0, 3).map((x) => `${esc(x.sku)} ${esc(String(x.name || '').slice(0, 40))} <b>${tot ? Math.round((x.need / tot) * 100) : 0}%</b>`).join('<br>') + (L.length > 3 ? `<br><span class="muted">+${L.length - 3} produk lain</span>` : '') : '<span class="muted">Tidak ada kebutuhan di rentang ini</span>'}</td><td class="num">${set ? prNumTxt(R3(set)) + ' ' + esc((d && d.uom) || '') : '–'}</td></tr>`; }).join('')}</tbody></table>
       <p class="lp-rk-how">Setara Sell In = rata-rata Sell In 3 bulan terakhir × pemakaian per pcs (perkiraan pemakaian material per bulan mengikuti penjualan).</p></section>`;
-    return (PRF.noHt ? '' : hit) + st + use;
+    // Rincian per material (ringkas tapi lengkap): rumus, saldo mini per week / bulan, SKU pemakai, tambalan, PO gantung
+    const fq = (v) => prNumTxt(R3(v)) || '0', sg = (v) => `<span class="${v < -1e-9 ? 'pl-bad' : ''}">${v < -1e-9 ? '−' : ''}${prNumTxt(Math.abs(R3(v))) || '0'}</span>`;
+    const poLine = (k) => { const os = ST.filter((x) => x.kode === k && x.po); return os.length ? os.map((x) => `${esc(x.po)} ${prNumTxt(x.sisa)}${x.jadwal ? ` · ${esc(String(x.jadwal).replace(/; /g, ', '))}` : ''}${/^Telat/.test(x.status) ? ' <b class="pl-bad">telat</b>' : ''}`).join('; ') : 'tidak ada PO gantung'; };
+    const blocks = DD.map(({ r, d }) => {
+      if (!d) return '';
+      const k = String(r.kode).trim(), u = esc(d.uom || ''), q = Number(d.prQty) || 0;
+      const head = (kur) => `<div class="lp-blk-h"><b>${esc(r.kode)}</b> ${esc(d.nama || r.nama)} <span class="muted">${u}</span><span class="${kur < -1e-9 ? 'pl-bad' : 'pr-st-ok'}">${kur < -1e-9 ? `Kurang ${fq(-kur)}` : `Cukup (+${fq(kur)})`}</span></div>`;
+      if (d.v === 'lt') {
+        const P2 = (d.proj || []).slice(0, d.hz || 0), prq = (d.pr || []), prM = (b) => prq.filter((x) => String(x.d || '').slice(0, 7) === b).reduce((t, x) => t + x.q, 0);
+        let cum = 0; const sp = P2.map((x) => { cum += prM(x.b); return x.sal + cum; });
+        const top = (d.rows || []).filter((x) => x.needM > 0).sort((a, b) => b.needM - a.needM), tt = top.reduce((t, x) => t + x.needM, 0);
+        return `<div class="lp-blk">${head(d.kurang)}<p>LT Panjang ${prNumTxt(d.lt)} bln · Stok ${fq(d.stok)} (${esc(fmtDate(d.stokDate))}) + OS PO ${fq(d.ospo)} − Kebutuhan ${d.hz} bln ${fq(d.total)} = <b>${sg(d.kurang)}</b>${q ? ` → PR ini ${fq(q)} → Sisa <b>${sg(d.kurang + q)}</b>` : ''}</p>
+          <table class="lp-mini"><thead><tr><th></th>${P2.map((x) => `<th class="num">${esc(monShort(x.b))} ${x.b.slice(2, 4)}<small>${x.plan ? 'Plan' : 'avg SO'}</small></th>`).join('')}</tr></thead><tbody>
+          <tr><th>Pemakaian</th>${P2.map((x) => `<td class="num">${fq(x.use)}</td>`).join('')}</tr>
+          <tr><th>+ PO datang</th>${P2.map((x) => `<td class="num">${x.inc ? fq(x.inc) : '–'}</td>`).join('')}</tr>
+          ${q ? `<tr><th>+ PR ini</th>${P2.map((x) => `<td class="num">${prM(x.b) ? fq(prM(x.b)) : '–'}</td>`).join('')}</tr>` : ''}
+          <tr class="lp-mini-s"><th>Saldo${q ? ' (dengan PR)' : ''}</th>${P2.map((x, i) => `<td class="num">${sg(q ? sp[i] : x.sal)}</td>`).join('')}</tr></tbody></table>
+          <p class="lp-blk-n">Pemakai: ${top.slice(0, 3).map((x) => `${esc(x.sku)} ${esc(String(x.name || '').slice(0, 36))} ${tt ? Math.round((x.needM / tt) * 100) : 0}%`).join(' · ') || '–'}${top.length > 3 ? ` · +${top.length - 3} lain` : ''}. Rata-rata SO ${esc(monShort((d.avgMs || [])[0] || ''))}–${esc(monShort((d.avgMs || [])[5] || ''))} ${fq(d.use)}/bln; MO bulan berjalan ${fq(d.moNow)}.</p>
+          <p class="lp-blk-n">PO: ${poLine(k)}${d.batas ? ` · batas buka PO ${esc(fmtDate(d.batas))}` : ''}</p></div>`;
+      }
+      if (d.v !== 3 || !d.cols) return '';
+      const C = d.cols, hasPr = q > 0 && d.pr, LN = R3((d.poLate || 0) + (d.poNone || 0));
+      const U = d.use && d.use.rows ? d.use.rows.filter((x) => x.need > 0).sort((a, b) => b.need - a.need) : [], ut = U.reduce((t, x) => t + x.need, 0);
+      const pt = d.patch;
+      return `<div class="lp-blk">${head(d.kurang)}<p>Stok terkini ${fq(d.stok)} + OS PO ${fq(d.ospo)} − Kebutuhan ${fq(d.butuh + (d.add || 0))} = <b>${sg(d.kurang)}</b>${q ? ` → PR ini ${fq(q)} → Sisa <b>${sg(d.kurang + q)}</b>` : ''}</p>
+        <table class="lp-mini"><thead><tr><th></th>${C.map((c) => `<th class="num">${esc(c.l)}</th>`).join('')}</tr></thead><tbody>
+        <tr><th>Kebutuhan</th>${C.map((c) => `<td class="num">${fq((c.need || 0) + (c.add || 0))}</td>`).join('')}</tr>
+        <tr><th>+ PO terjadwal</th>${C.map((c) => `<td class="num">${c.poS ? fq(c.poS) : '–'}</td>`).join('')}</tr>
+        <tr class="lp-mini-s"><th>Saldo tanpa PR</th>${C.map((c) => `<td class="num">${sg(c.sal)}</td>`).join('')}</tr>
+        ${hasPr ? `<tr><th>+ PR ini</th>${C.map((c, i) => `<td class="num">${d.pr[i] ? fq(d.pr[i]) : '–'}</td>`).join('')}</tr><tr class="lp-mini-s"><th>Saldo dengan PR</th>${C.map((c, i) => `<td class="num">${sg(d.prSal[i])}</td>`).join('')}</tr>` : ''}</tbody></table>
+        <p class="lp-blk-n">Pemakai: ${U.slice(0, 3).map((x) => `${esc(x.sku)} ${esc(String(x.name || '').slice(0, 36))} ${ut ? Math.round((x.need / ut) * 100) : 0}%`).join(' · ') || '–'}${U.length > 3 ? ` · +${U.length - 3} lain` : ''}.${pt && pt.q ? ` ${esc(monShort(pt.bulan))}* = ${prNumTxt(pt.pct)}% × ${pt.src === 'fct' ? `Forecast ${fq(pt.full)}` : `rata-rata Sell In ${fq(pt.full)}/bln${pt.big ? ' (forecast terlalu besar)' : pt.auto ? ' (forecast belum ada)' : ''}`} = ${fq(pt.q)}.` : ''}</p>
+        <p class="lp-blk-n">PO: ${poLine(k)}${LN > 1e-9 ? ` · <b class="pl-bad">${fq(LN)} telat / tanpa jadwal</b> (tidak dihitung di saldo per week)` : ''}</p></div>`;
+    }).filter(Boolean).join('');
+    const blk = blocks && !PRF.noHt ? `<section class="pr-lamp-page pr-st-page lp-print lp-rk lp-rk-cont"><div class="pr-lamp-h"><b>Rincian per material</b> · ${esc(g.kodePr)}</div>${blocks}<p class="lp-rk-how">Saldo per week = stok + PO yang sudah terjadwal − kebutuhan (MO Plotting Harian + sisa Plan, termasuk ADD/FOH/RS); PO telat / tanpa jadwal belum dihitung karena belum pasti datang. * = bulan depan tanpa plan (tambalan). LT Panjang: per bulan, Plan untuk bulan yang sudah ada plan, selain itu rata-rata SO.</p></section>` : '';
+    return (PRF.noHt ? '' : hit) + blk;
   }
   async function prLampPrintHtml(kodePr) {
     const L = prLampOf(kodePr);
