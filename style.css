@@ -2531,3 +2531,13 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .pr-ed td.pr-mv { white-space: nowrap; }
 .pr-ed td.pr-mv .btn-link { padding: 0 3px; font-size: 15px; }
 .pr-ed td.pr-mv .btn-link[disabled] { opacity: .25; cursor: default; }
+/* Formulir PR (Tambah / Ubah PR): dialog selebar layar, tabel lebih tinggi supaya tidak geser kanan-kiri */
+.dlg.dlg-wide.dlg-full { width: calc(100vw - 32px); max-width: 1880px; max-height: calc(100vh - 24px); }
+.dlg-full .pr-ed-wrap { max-height: calc(100vh - 380px); }
+.dlg-full .pr-ed-head { grid-template-columns: 170px 260px 220px 1fr; }
+.dlg-full .pr-ed-head .pr-tbf { grid-column: auto; }
+.dlg-full .pr-ed td.pr-tb select { width: 92px; }
+.dlg-full .pr-ed .pr-in-kode { width: 78px; }
+.dlg-full .pr-ed td .pr-calcn { min-width: 150px; max-width: 230px; }
+.dlg-full .pr-ed input[data-k=nama] { min-width: 210px; }
+.dlg-full .pr-ed .pr-subw { max-width: 170px; }

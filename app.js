@@ -2181,7 +2181,7 @@
   function openDialog({ title, body, ok = 'Simpan', danger = false, onSubmit, cancel = true, wide = false }) {
     dlgSeq++;
     $('dlgCancel').hidden = !cancel;
-    $('dlg').classList.toggle('dlg-wide', !!wide); $('dlg').classList.toggle('dlg-xwide', wide === 'x');
+    $('dlg').classList.toggle('dlg-wide', !!wide); $('dlg').classList.toggle('dlg-xwide', wide === 'x'); $('dlg').classList.toggle('dlg-full', wide === 'full');
     $('dlgTitle').textContent = title;
     $('dlgBody').innerHTML = body;
     $('dlgError').textContent = '';
@@ -7608,7 +7608,7 @@
     const paint = () => { $('dlgBody').querySelectorAll('#prEdRows tr[data-i] .pr-calcn').forEach((x) => { const r = (D._shown || [])[Number(x.closest('tr').dataset.i)]; if (r) { r._cn = x.textContent; r._cnt = x.title; } }); D._shown = D.rows.slice(); $('dlgBody').querySelector('#prEdRows').innerHTML = D.rows.map((r, i) => rowHtml(r, i) + schedRow(r, i)).join(''); const hi = D.rows.findIndex((r) => r.histOpen); $('dlgBody').querySelector('#prHisPanel').innerHTML = hi >= 0 ? prHistRow(D.rows[hi], hi) : ''; };
     const paintSum = (i) => { const tr = $('dlgBody').querySelector(`.pr-schr[data-si="${i}"]`); if (!tr) return; const tmp = document.createElement('tbody'); tmp.innerHTML = schedRow(D.rows[i], i); tr.querySelector('.pr-schsum').replaceWith(tmp.querySelector('.pr-schsum')); };
     openDialog({
-      title: kodePr ? `Ubah ${kodePr}` : 'Tambah PR baru', ok: 'Simpan PR', wide: true,
+      title: kodePr ? `Ubah ${kodePr}` : 'Tambah PR baru', ok: 'Simpan PR', wide: 'full',
       body: `<div class="form-grid pr-ed-head"><label class="field"><span>Tanggal PR *</span><input type="date" name="tanggal" value="${esc(D.tanggal)}" required></label>
           <label class="field"><span>Kode PR</span><input value="${esc(kodePr || prDefKode(D.tanggal) + ' (otomatis)')}" readonly></label>
           <div class="field"><span>Cara hitung</span><div class="pj-seg" id="prMode" role="group" aria-label="Cara hitung"><button type="button" data-v="auto" title="Stok Awal, Kebutuhan, OS PO, dan Kekurangan terisi otomatis (tetap bisa diubah)">Otomatis</button><button type="button" data-v="manual" title="Semua angka diketik sendiri, tidak ada yang terisi otomatis">Manual</button></div></div>
