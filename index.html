@@ -54,6 +54,7 @@
           <a class="menu-item sub" href="#/pr/form" data-route="pr/form">Formulir PR</a>
           <a class="menu-item sub" href="#/prlt/material" data-route="prlt/material">Material LT &amp; Saran PO</a>
           <a class="menu-item sub" href="#/pr/control" data-route="pr/control">Control Material</a>
+          <a class="menu-item sub" href="#/pr/perlu" data-route="pr/perlu">Perlu Buka PO</a>
         </div>
       </div>
       <div class="menu-group" data-group="po">
@@ -1323,6 +1324,25 @@
         <p class="muted" id="ctlMore"></p>
         <p class="hint"><b>Sisa</b> = Stok Terkini − Stok Gantung − MO belum lewat − sisa plan bulan aktif tanpa MO − ADD/FOH/RS mendatang + OS PO (semua PO terbuka; ⚠ = telat / tanpa jadwal, belum tentu datang). <b>DOI</b> (bulan) = Sisa ÷ kebutuhan per bulan. <b>Habis</b> = akhir bulan aktif + DOI × 30 hari (Sisa dihitung sesudah produksi bulan aktif). <b>Batas buka PO</b> = Habis − lead time 21 hari. Material yang terdaftar di LT Panjang tidak ditampilkan di sini (dihitung di menu Material LT &amp; Saran PO). Status: <span class="ctl-b ctl-late">Terlambat</span> batas sudah lewat · <span class="ctl-b ctl-now">Segera buka PO</span> ≤ 7 hari · <span class="ctl-b ctl-soon">Siapkan PO</span> ≤ 30 hari · <span class="ctl-b ctl-ok">Aman</span> · <span class="ctl-b ctl-pr">Sudah di-PR</span> = kekurangannya tertutup PR aktif yang belum masuk OS PO (kolom PR dalam proses, tidak menambah Sisa) · <span class="ctl-b ctl-exp">Percepat PO</span> = di bulan aktif stok habis sebelum PO datang, padahal OS PO cukup → follow up / tarik jadwal PO, bukan buka PO baru. Sell In: SO Banded/2in1/KIT dipecah ke SKU isinya (Hair Mask di Banded gratis, tidak dihitung) + PM "Ya digunakan". Material pengganti: kebutuhan SKU yang berganti dihitung di material baru. Klik baris untuk rincian per SKU.</p>
       </section>
+      <section id="view-pr-perlu" class="view" hidden>
+        <p class="calc-flag" data-calc-flag hidden></p>
+        <div class="toolbar">
+          <label class="tb-search"><span class="sr">Cari material</span><input type="search" id="pboQ" placeholder="Cari kode / nama material"></label>
+          <label class="tb-field"><span class="sr">RM / PM</span><select id="pboGrp"><option value="">RM &amp; PM</option><option value="RM">RM</option><option value="PM">PM</option></select></label>
+          <div class="toolbar-actions">
+            <button class="btn btn-ghost btn-sm" id="pboAll" type="button">Centang semua yang tampil</button>
+            <button class="btn btn-sm" id="pboMake" type="button" disabled>Buat PR dari yang dicentang</button>
+          </div>
+        </div>
+        <p class="ctl-how" id="pboHow"></p>
+        <div class="ctl-kpis" id="pboKpi"></div>
+        <p class="lead" id="pboLoad" hidden></p>
+        <div class="table-wrap pl-wrap"><table class="po-table pl-table pl-perlu">
+          <thead><tr><th></th><th>Material</th><th>Status</th><th>Mulai minus</th><th>Batas buka PO</th><th class="num">Stok terkini</th><th class="num">OS PO</th><th class="num">Kebutuhan</th><th class="num">Kurang</th><th class="num">PR dalam proses</th><th class="num">Saran buka PO</th></tr></thead>
+          <tbody id="pboRows"></tbody>
+        </table></div>
+        <p class="hint">Material bukan LT Panjang (LT Panjang ada di Material LT &amp; Saran PO). Kebutuhan = Plan (MO Plotting Harian + sisa Plan bulan aktif, bulan berikutnya yang sudah ada plan) + tambalan bulan depan bila belum ada plan (50% Forecast; L6M bila tidak ada forecast atau Forecast lebih dari 1,5× L6M) — sama dengan Formulir PR. Kurang = Stok Terkini + OS PO − Kebutuhan − ADD/FOH/RS. Saran buka PO = Kurang − PR dalam proses (PR aktif yang belum jadi PO). Mulai minus = week pertama saldo minus (tanpa PO telat / tanpa jadwal). Batas buka PO = mulai minus − 21 hari lead time. Material yang sudah tertutup PR dalam proses tidak ditampilkan.</p>
+      </section>
       <section id="view-prlt-mat" class="view" hidden>
         <div class="toolbar">
           <p class="muted sub-info" id="ltInfo"></p>
@@ -1422,7 +1442,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=30e067c0"></script>
+<script src="app.js?v=b765d8ed"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

@@ -174,6 +174,7 @@
     'prlt/form':         { view: 'view-pr-form',           crumb: 'Purchase Request',          title: 'Formulir PR',     actions: 'po' },
     'prlt/material':     { view: 'view-prlt-mat',          crumb: 'Purchase Request',          title: 'Material LT & Saran Buka PO', actions: 'po' },
     'pr/control':        { view: 'view-pr-control',        crumb: 'Purchase Request',          title: 'Control Material', actions: 'po' },
+    'pr/perlu':          { view: 'view-pr-perlu',          crumb: 'Purchase Request',          title: 'Perlu Buka PO', actions: 'po' },
     'info/glosarium':    { view: 'view-info-glosarium',    crumb: 'Bantuan & Sistem',          title: 'Glosarium',       actions: '' },
     'info/kapasitas':    { view: 'view-info-kapasitas',    crumb: 'Bantuan & Sistem',          title: 'Kapasitas Google Sheet', actions: '' },
     'csl/amount':        { view: 'view-csl-amount',        crumb: 'CSL Personal Care',         title: 'Amount Check',    actions: 'csl' },
@@ -227,6 +228,7 @@
     // Satu menu PR (sejak Des 2026): rute PR LT Panjang lama dialihkan ke Rekap/Formulir PR
     if (key === 'prlt/rekap' || key === 'prlt/form') { location.replace(key === 'prlt/rekap' ? '#/pr/rekap' : '#/pr/form'); return; }
     if (key === 'pr/control') renderCtl();
+    if (key === 'pr/perlu') renderPerlu();
     if (key === 'pr/form' || key === 'pr/rekap' || key === 'prlt/form' || key === 'prlt/rekap') { if (PRF.mode !== PRM()) { PRF.kode = ''; PRF.mode = PRM(); } prApplyMode(); }
     if (key === 'pr/form' || key === 'prlt/form') prEnter();
     if (key === 'pr/rekap' || key === 'prlt/rekap') renderPrRekap();
@@ -7978,6 +7980,86 @@
       const i = Number(b.dataset.subdel), x = L[i];
       needEdit(() => openDialog({ title: `Hapus pasangan ${x.lama} → ${x.baru}?`, ok: 'Hapus', body: '<p class="dlg-lead">Pasangan dihapus dari daftar. Perhitungan PR berikutnya tidak lagi menggabungkan kedua material ini. PR yang sudah dibuat tidak berubah.</p>',
         onSubmit: async () => { await saveSubs(L.filter((_, j) => j !== i), `${x.lama} → ${x.baru} dihapus.`); return ''; } }));
+    });
+  }
+  /* ================= PERLU BUKA PO: rangkuman material (bukan LT Panjang) yang perlu dibuka PO, dihitung sama dengan Formulir PR ================= */
+  const PL = { q: '', grp: '', st: '', sel: new Set(), rows: null };
+  const PL_ST = { late: ['Terlambat', 'ctl-late'], now: ['Segera buka PO', 'ctl-now'], soon: ['Siapkan PO', 'ctl-soon'], later: ['Belum mendesak', 'ctl-ok'], exp: ['Percepat PO', 'ctl-exp'] };
+  function perluCalc() {
+    const B = stkBase(), today = B.today, D = {}, R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
+    const pm = prPatchMonth(), ms = prRange(D);
+    const codes = new Set(B.M.keys());
+    if (pm && CTL.so && CTL.fct) { const N = ctlNeeds(ms, pm); N.needF.forEach((o, c) => codes.add(c)); N.needS.forEach((o, c) => codes.add(c)); }
+    // PR dalam proses: PR aktif yang belum terlihat di OS PO
+    const poSeen = new Set((state.rows || []).map((x) => x.po + '|' + x.code)), PRP = new Map();
+    (state.prAll || []).forEach((x) => {
+      if (x.status === 'Batal') return;
+      const k = String(x.kode || '').trim(), q = Number(prNum(x.buka)) || 0; if (!k || !(q > 0)) return;
+      const pos = (x.pos || []).filter(Boolean); if (pos.length && pos.some((po) => poSeen.has(po + '|' + k))) return;
+      let o = PRP.get(k); if (!o) { o = { q: 0, list: [] }; PRP.set(k, o); } o.q += q; o.list.push(x.kodePr);
+    });
+    const out = [];
+    codes.forEach((code) => {
+      if (isFg(code) || kfIsEk(code) || MRP.byProduct.has(code) || subNewOf(code) || ctlLt(code).lt) return;
+      const g = rmpmOf(code); if (!g) return;
+      const pt = prPatch(code, 'auto', D), c = prCalc(code, 'all', [], { pool: true, patch: pt.wait || pt.none ? null : pt }); if (!c) return;
+      const kurang0 = Math.max(0, -c.kurang), prp = PRP.get(code), prq = prp ? prp.q : 0, saran = R3(Math.max(0, kurang0 - prq));
+      const ni = c.cols.findIndex((x) => x.sal < -1e-9);
+      if (!(saran > 1e-9) && (ni < 0 || kurang0 > 1e-9)) return;   // cukup, atau sudah tertutup PR dalam proses
+      let st, batas = '', minus = '';
+      if (ni >= 0) { minus = c.cols[ni].l; batas = ltAddDays(c.cols[ni].d, -CTL_LT_DEF); }
+      if (!(saran > 1e-9)) st = 'exp';
+      else { const dd = batas ? ltDiff(batas, today) : 999; st = dd < 0 ? 'late' : dd <= 7 ? 'now' : dd <= 30 ? 'soon' : 'later'; }
+      const m = MRP.master.get(code) || {};
+      out.push({ code, name: c.nama || m.name || code, uom: c.uom || m.uom || '', g, jenis: m.kat || '', st, minus, batas, stok: c.stok, ospo: c.ospo, ln: R3(c.poLate + c.poNone),
+        butuh: R3(c.butuh + c.add), plan: R3(c.butuh - (pt.q || 0) + c.add), pt: pt.wait || pt.none ? null : pt, kurang: R3(kurang0), prq, prl: prp ? prp.list : [], saran });
+    });
+    const rank = { late: 0, exp: 1, now: 2, soon: 3, later: 4 };
+    out.sort((a, b) => rank[a.st] - rank[b.st] || String(a.batas || '9').localeCompare(String(b.batas || '9')) || a.code.localeCompare(b.code));
+    return { rows: out, today, pm, cur: B.cur };
+  }
+  async function renderPerlu() {
+    const box = $('pboRows'); if (!box) return;
+    paintCalcFlags();
+    $('pboLoad').hidden = false; $('pboLoad').textContent = 'Memuat data MRP, PO, forecast, dan Sell In… (biasanya 5–20 detik)'; box.innerHTML = '';
+    if (!(await mrpReady())) { $('pboLoad').textContent = 'Data MRP tidak bisa dimuat.'; return; }
+    let err = ''; try { await ctlLoadSales(); } catch (e) { err = e.message; }
+    if (state.routeKey !== 'pr/perlu') return;
+    PL.R = perluCalc(); PL.sel = new Set([...PL.sel].filter((k) => PL.R.rows.some((r) => r.code === k)));
+    $('pboLoad').hidden = true;
+    $('pboHow').innerHTML = `Per <b>${esc(fmtDate(PL.R.today))}</b> · Kebutuhan s/d ${PL.R.pm ? `<b>${esc(monLabel(PL.R.pm))}</b> (belum ada plan: ditambal 50% Forecast / L6M)` : 'bulan depan (Plan sudah ada)'}${err ? ` · <span class="pl-bad">Forecast / Sell In tidak bisa dimuat: ${esc(err)}</span>` : ''}`;
+    paintPerlu();
+  }
+  function paintPerlu() {
+    const R = PL.R; if (!R) return;
+    const q = PL.q.toLowerCase(), base = R.rows.filter((r) => (!PL.grp || r.g === PL.grp) && (!q || r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
+    const cnt = {}; base.forEach((r) => { cnt[r.st] = (cnt[r.st] || 0) + 1; });
+    $('pboKpi').innerHTML = `<button type="button" class="ctl-kpi${PL.st ? '' : ' is-on'}" data-plst=""><b>${base.length}</b><span>Semua</span></button>` + Object.entries(PL_ST).map(([k, [t, cls]]) => `<button type="button" class="ctl-kpi ${cls}${PL.st === k ? ' is-on' : ''}" data-plst="${k}"><b>${cnt[k] || 0}</b><span>${t}</span></button>`).join('');
+    const V = base.filter((r) => !PL.st || r.st === PL.st); PL.vis = V;
+    const fq = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
+    $('pboRows').innerHTML = V.length ? V.map((r) => `<tr><td><input type="checkbox" data-plk="${esc(r.code)}"${PL.sel.has(r.code) ? ' checked' : ''}${r.st === 'exp' ? ' disabled title="OS PO sudah cukup; yang perlu: percepat / follow up PO"' : ''} aria-label="Pilih ${esc(r.code)}"></td>
+      <td><b>${esc(r.code)}</b> <span class="muted">${esc(r.g)}</span><small class="pl-nm">${esc(r.name)}</small></td>
+      <td><span class="ctl-b ${PL_ST[r.st][1]}">${PL_ST[r.st][0]}</span></td><td>${esc(r.minus || '–')}</td><td>${r.batas ? esc(fmtDate(r.batas)) : '–'}</td>
+      <td class="num">${fq(r.stok)}</td><td class="num">${fq(r.ospo)}${r.ln > 1e-9 ? `<small class="ctl-warn">⚠ ${fq(r.ln)} telat/tanpa jadwal</small>` : ''}</td>
+      <td class="num">${fq(r.butuh)}${r.pt && r.pt.q ? `<small>Plan ${fq(r.plan)} + ${esc(monShort(r.pt.bulan))}* ${fq(r.pt.q)} (${esc(r.pt.lbl)})</small>` : ''}</td>
+      <td class="num"><b class="${r.kurang > 1e-9 ? 'pl-bad' : ''}">${r.kurang > 1e-9 ? '−' + fq(r.kurang) : '0'}</b></td>
+      <td class="num">${r.prq ? `${fq(r.prq)}<small>${esc(r.prl.join(', '))}</small>` : '–'}</td>
+      <td class="num">${r.saran > 1e-9 ? `<b>${fq(r.saran)}</b> <span class="muted">${esc(r.uom)}</span>` : '<span class="muted">Percepat / follow up PO</span>'}</td></tr>`).join('')
+      : `<tr><td colspan="11" class="muted">${R.rows.length ? 'Tidak ada yang cocok dengan filter.' : 'Tidak ada material yang perlu dibuka PO saat ini.'}</td></tr>`;
+    $('pboMake').disabled = !PL.sel.size; $('pboMake').textContent = PL.sel.size ? `Buat PR dari ${PL.sel.size} material` : 'Buat PR dari yang dicentang';
+  }
+  if ($('pboRows')) {
+    $('pboQ').addEventListener('input', (e) => { PL.q = e.target.value.trim(); paintPerlu(); });
+    $('pboGrp').addEventListener('change', (e) => { PL.grp = e.target.value; paintPerlu(); });
+    $('pboKpi').addEventListener('click', (e) => { const b = e.target.closest('[data-plst]'); if (!b) return; PL.st = b.dataset.plst; paintPerlu(); });
+    $('pboRows').addEventListener('change', (e) => { const c = e.target.closest('[data-plk]'); if (!c) return; if (c.checked) PL.sel.add(c.dataset.plk); else PL.sel.delete(c.dataset.plk); paintPerlu(); });
+    $('pboAll').addEventListener('click', () => { const V = (PL.vis || []).filter((r) => r.saran > 1e-9); const all = V.every((r) => PL.sel.has(r.code)); V.forEach((r) => (all ? PL.sel.delete(r.code) : PL.sel.add(r.code))); paintPerlu(); });
+    $('pboMake').addEventListener('click', () => {
+      if (!state.edit.on) { toast('Masuk Mode edit dulu.'); return; }
+      const rows = (PL.R ? PL.R.rows : []).filter((r) => PL.sel.has(r.code) && r.saran > 1e-9)
+        .map((r) => Object.assign(prBlank(), { kode: r.code, nama: r.name, jenis: r.jenis, buka: String(r.saran), stokPending: true }));
+      if (!rows.length) return;
+      prEdit('', rows);
     });
   }
   /* ================= PR LEAD TIME PANJANG =================
