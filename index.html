@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=38dd9c97">
+<link rel="stylesheet" href="style.css?v=fd66fcc4">
 </head>
 <body>
 <div class="shell">
@@ -671,6 +671,7 @@
               <div class="pj-seg" id="phBasis" role="group" aria-label="Basis kebutuhan"><button type="button" data-b="plan" aria-pressed="true" title="Pemakaian dari MO Plotting Harian × BoM MO (sama dengan Formulir PR)">BoM MO</button><button type="button" data-b="cons" aria-pressed="false">PC + CP</button></div>
               <label class="ph-sel"><span class="sr">Kelompok material</span><select id="phGrp"><option value="">RM &amp; PM</option><option value="RM">RM saja</option><option value="PM">PM saja</option><option value="X">Lainnya</option></select></label>
               <label class="ph-sel"><span class="sr">Tampilkan material</span><select id="phShow"><option value="short">Yang akan kurang</option><option value="all">Semua di week ini</option></select></label>
+              <label class="tb-check" title="Perhatian khusus: hanya material yang ada di Material Pengganti (lama atau baru). MO yang BoM-nya masih memakai material lama ditandai kuning di papan."><input type="checkbox" id="phSub"> Hanya material pengganti</label>
               <label class="tb-check ph-inclun" title="ON: sisa plan tanpa MO dan MO tanpa tanggal ikut memotong saldo di hari pertama week. OFF: hanya di kolom Belum dijadwalkan & Saldo akhir week."><input type="checkbox" id="phInclUn"> Potong saldo harian dengan yang belum dijadwalkan</label>
               <label class="tb-search ph-mq"><span class="sr">Cari material</span><input type="search" id="phMQ" placeholder="Cari kode / nama material"></label>
               <button class="btn btn-ghost btn-sm" id="phTblExport" type="button" title="Unduh tabel ini sesuai filter yang tampil">Unduh Excel</button>
@@ -1303,7 +1304,7 @@
           <div class="tb-actions"><button class="btn btn-sm" id="subAdd" hidden>Tambah pasangan</button></div>
         </div>
         <div class="table-wrap"><table class="po-table sub-t"><thead><tr><th>Material lama</th><th>Material baru (dibeli)</th><th>Stok lama</th><th class="num">Stok terkini lama</th><th class="num">Stok terkini baru</th><th>SKU yang berganti</th><th title="SKU aktif di Parameter SKU + produk rakitan aktif di menu BoM Banded/2in1/KIT (baris Ya digunakan)">SKU yang BoM aktifnya pakai lama</th><th>Catatan</th><th>Status</th><th></th></tr></thead><tbody id="subRows"></tbody></table></div>
-        <p class="hint">Pasangan harus RM → RM atau PM → PM. Material lama tidak muncul di "Tambah PR dari stok kurang", dan bila diketik di Formulir PR muncul peringatan dengan tombol ganti. <b>Habiskan dulu:</b> untuk SKU yang berganti, kebutuhan diambil dari stok &amp; OS PO material lama lebih dulu, sisanya dari material baru (PR, Suggest Produksi). Bila material lama sudah tidak ada di BoM aktif mana pun ("SKU yang BoM aktifnya pakai lama" = tidak ada), stok lamanya dihitung sebagai stok material baru di semua menu: Plotting Harian, Proyeksi Stok, Kebutuhan / PR, dan Suggest Produksi. <b>Tidak dipakai:</b> stok &amp; OS PO material lama diabaikan. Data tersimpan di tab MATERIAL_PENGGANTI (Google Sheet MRP).</p>
+        <p class="hint">Pasangan harus RM → RM atau PM → PM. Material lama tidak muncul di "Tambah PR dari stok kurang", dan bila diketik di Formulir PR muncul peringatan dengan tombol ganti. <b>Cara hitung (sama di Proyeksi Stok, Formulir PR, Kebutuhan Material):</b> yang dialihkan hanya kebutuhan dari <b>plan</b> (sisa plan tanpa MO, Plan bulan) SKU yang ada di daftar (kosong = semua SKU); MO selalu dihitung persis BoM-nya dan MO ber-BoM lama ditandai di Plotting Harian. SKU yang tidak berganti, MO, dan ADD/FOH/RS dapat stok lama lebih dulu. <b>Habiskan dulu:</b> sisa stok + PO lama dipakai SKU yang berganti menurut urutan week (yang diproduksi duluan memakai duluan), kekurangannya pindah ke material baru. <b>Tidak dipakai:</b> kebutuhan SKU yang berganti langsung ke material baru; PO material lama yang masih terbuka ditandai merah (perlu cancel?). Bila material lama sudah tidak ada di BoM aktif mana pun, stok lamanya (Habiskan dulu) dihitung sebagai stok material baru. Data tersimpan di tab MATERIAL_PENGGANTI (Google Sheet MRP).</p>
       </section>
       <section id="view-pr-rekap" class="view" hidden>
         <div class="toolbar">
@@ -1385,7 +1386,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=0890d4ed"></script>
+<script src="app.js?v=9a506b08"></script>
 <script src="csl.js?v=c699e490"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

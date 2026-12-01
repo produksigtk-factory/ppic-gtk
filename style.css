@@ -2437,3 +2437,7 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .calc-box .hint { margin: 8px 0 0; font-size: 12px; }
 @media print { .calc-flag { display: none !important; } }
 .cb-table small { display: block; }
+.pj-sub { display: inline-block; margin: 2px 4px 0 0; padding: 0 6px; border-radius: 8px; font-size: 10.5px; background: var(--wait-soft); color: #5c4105; }
+.pj-sub.is-in { background: var(--brand-soft); color: var(--brand-dark); }
+.pj-subpo { display: inline-block; margin: 2px 4px 0 0; padding: 0 6px; border-radius: 8px; font-size: 10.5px; font-weight: 600; background: #fde7e7; color: #b42318; }
+.ph-oldbom { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; background: var(--wait-soft); color: #5c4105; white-space: nowrap; }
