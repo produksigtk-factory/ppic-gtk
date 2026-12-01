@@ -8394,6 +8394,7 @@
   }
   if ($('rvRows')) {
     $('rvRead').addEventListener('click', () => {
+      if (!MRP.loaded || !RV.R) { toast('Data MRP masih dimuat, coba lagi sebentar.'); return; }
       const L = rvParse($('rvPaste').value); if (!L.length) { toast('Tidak ada baris yang terbaca. Pastikan tiap baris berisi kode dan jumlah.'); return; }
       RV.rows = RV.rows.filter((r) => String(r.code || '').trim()).concat(L); paintRv(true); toast(`${L.length} baris dibaca.`);
     });
