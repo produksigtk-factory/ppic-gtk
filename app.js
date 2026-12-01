@@ -8241,7 +8241,12 @@
       return { free: stok - mo - add, arr, none };
     };
     // satu saldo per kode material (tanpa kantong gabungan) supaya stok tidak terhitung dua kali
-    const supOf = (c) => { let S = SUP.get(c); if (!S) { S = Object.assign(sup1(c), { usedNow: 0, usedFut: 0 }); S.arr.sort((a, z) => (a.late !== z.late ? (a.late ? -1 : 1) : a.d < z.d ? -1 : 1)); SUP.set(c, S); } return S; };
+    // material pengganti (aturan sama dengan Proyeksi Stok): stok lama dicadangkan untuk plan SKU yang TIDAK berganti; SKU yang berganti memakai sisanya
+    // menurut urutan prioritas Suggest (yang diproduksi duluan memakai duluan), kekurangannya dari material baru
+    const subSw = (c, sku) => (P.subs || []).some((x) => x.aktif && x.lama === c && (!x.skus.length || x.skus.includes(sku)));
+    const SEm = subEntries(), RESV = new Map();
+    dem.forEach((x) => { const nd = needOf(x.code, 1000); if (nd) nd.leaves.forEach((q, c) => { if (SEm.has(c) && !subSw(c, x.code)) RESV.set(c, (RESV.get(c) || 0) + (q / 1000) * x.q); }); });
+    const supOf = (c) => { let S = SUP.get(c); if (!S) { S = Object.assign(sup1(c), { usedNow: 0, usedFut: 0, resv: RESV.get(c) || 0 }); S.arr.sort((a, z) => (a.late !== z.late ? (a.late ? -1 : 1) : a.d < z.d ? -1 : 1)); SUP.set(c, S); } return S; };
     const nowAv = (S) => Math.max(0, S.free - S.usedNow);
     const futAv = (S) => Math.max(0, S.free - S.usedNow - S.usedFut + S.arr.reduce((t, a) => t + a.q, 0));
     const resolve = (c, sku) => { const s = (P.subs || []).find((x) => x.aktif && x.lama === c && (!x.skus.length || x.skus.includes(sku))); return !s ? [c] : s.pakai ? [c, s.baru] : [s.baru]; };
@@ -8255,8 +8260,9 @@
       n.leaves.forEach((q, c) => { const kind = kindOf(c); if (!kind || !(q > 0)) return; const codes = resolve(c, x.code); lines.push({ c: codes[codes.length - 1], codes, orig: c, kind, r: q / 1000 }); });
       const res = lines.map((L) => {
         // pengganti dengan "pakai stok lama": stok LAMA dulu, kekurangannya dari BARU (codes = [lama, baru])
-        const SS = L.codes.map(supOf), need = L.r * x.q, av = SS.reduce((t, S) => t + nowAv(S), 0);
-        const net = SS.map((S) => S.free - S.usedNow - S.usedFut), tot = () => net.reduce((t, v) => t + Math.max(0, v), 0);
+        const SS = L.codes.map(supOf), sw = L.codes.length > 1, rv = (S, k) => (sw && k === 0 ? S.resv : 0);
+        const need = L.r * x.q, av = SS.reduce((t, S, k) => t + Math.max(0, nowAv(S) - rv(S, k)), 0);
+        const net = SS.map((S, k) => S.free - S.usedNow - S.usedFut - rv(S, k)), tot = () => net.reduce((t, v) => t + Math.max(0, v), 0);
         let ready = null;
         if (tot() >= need - 1e-9) ready = { now: true };
         else {
@@ -8275,9 +8281,11 @@
       // stok sekarang hanya terpakai sebesar yang bisa diproduksi sekarang; sisanya mengklaim PO yang akan datang
       res.forEach((L) => {
         let a = L.r * now, f = L.need - a;
-        L.SS.forEach((S, k) => { const last = k === L.SS.length - 1;
-          const tn = last ? a : Math.min(a, nowAv(S)); S.usedNow += tn; a -= tn;
-          const tf = last ? f : Math.min(f, futAv(S)); S.usedFut += tf; f -= tf; });
+        const sw = L.SS.length > 1;
+        L.SS.forEach((S, k) => { const last = k === L.SS.length - 1, rvv = sw && k === 0 ? S.resv : 0;
+          const tn = last ? a : Math.min(a, Math.max(0, nowAv(S) - rvv)); S.usedNow += tn; a -= tn;
+          const tf = last ? f : Math.min(f, Math.max(0, futAv(S) - rvv)); S.usedFut += tf; f -= tf;
+          if (!sw && S.resv > 0) S.resv = Math.max(0, S.resv - tn - tf); });   // SKU tidak berganti memakai cadangannya
       });
       rows.push(Object.assign({}, x, { prio: idx + 1, now, rmOk, pmOk, capRM: sgR3(Math.min(x.q, capRM)), st, rmShort: shortL('RM'), pmShort: shortL('PM'), rAll, nMat: res.length }));
     });
@@ -8435,10 +8443,11 @@
       const lines = new Map();
       if (n) n.leaves.forEach((qq, c) => {
         if (!(qq > 0)) return;
+        // material pengganti (aturan sama dengan Proyeksi Stok): SKU berganti memakai material baru + sisa stok lama sesudah SKU yang tidak berganti (Habiskan dulu)
         const sb = subs.find((x) => x.lama === c && (!x.skus.length || x.skus.includes(r.code)));
-        let codes = !sb ? [c] : sb.pakai ? [c, sb.baru] : [sb.baru];
-        if (useOld) subs.filter((x) => x.pakai && x.baru === codes[codes.length - 1] && !codes.includes(x.lama)).forEach((x) => codes.unshift(x.lama));
-        const key = codes[codes.length - 1]; const L = lines.get(key) || { codes: new Set(), per: 0 }; codes.forEach((x) => L.codes.add(x)); L.per += qq / 1000; lines.set(key, L);
+        const key = sb ? sb.baru : c, old = sb && sb.pakai ? [c] : [];
+        if (useOld) subs.filter((x) => x.pakai && x.baru === key && !old.includes(x.lama)).forEach((x) => old.push(x.lama));
+        const L = lines.get(key) || { codes: new Set([key]), old: new Set(), per: 0 }; old.forEach((x) => L.old.add(x)); L.per += qq / 1000; lines.set(key, L);
       });
       return { code: r.code, name: (P.skus.get(r.code) || MRP.master.get(r.code) || MRP.byProduct.get(r.code)[0] || {}).name || '', unit, q, kg, ppk, pcsOnly, lines, noBom: !n };
     });
@@ -8448,7 +8457,16 @@
     items.forEach((it) => it.lines.forEach((L, key) => { uni(key, key); L.codes.forEach((c) => uni(key, c)); }));
     const groups = new Map();
     items.forEach((it) => it.lines.forEach((L, key) => { const g = find(key); let G = groups.get(g); if (!G) { G = { codes: new Set(), users: new Map(), main: key }; groups.set(g, G); } L.codes.forEach((c) => G.codes.add(c)); G.users.set(it.code, (G.users.get(it.code) || 0) + L.per); L.g = g; }));
-    groups.forEach((G) => { const L = [...G.codes].map(sup1); G.av = Math.max(0, L.reduce((t, x) => t + x.av, 0)); G.stok = L.reduce((t, x) => t + x.stok, 0); G.mo = L.reduce((t, x) => t + x.mo + x.add, 0); G.po = [...G.codes].flatMap((c) => sup1(c).po.map((p) => Object.assign({ c }, p))); });
+    groups.forEach((G) => { const L = [...G.codes].map(sup1); G.av = Math.max(0, L.reduce((t, x) => t + x.av, 0)); G.stok = L.reduce((t, x) => t + x.stok, 0); G.mo = L.reduce((t, x) => t + x.mo + x.add, 0); G.po = [...G.codes].flatMap((c) => sup1(c).po.map((p) => Object.assign({ c }, p))); G.oldIn = []; });
+    // sisa stok lama: SKU yang tidak berganti (memakai kode lama langsung) dapat lebih dulu; sisanya dibagi ke kelompok material baru sebanding kebutuhannya
+    const olds = new Set(); items.forEach((it) => it.lines.forEach((L) => L.old.forEach((c) => olds.add(c))));
+    olds.forEach((Lm) => {
+      const resv = items.reduce((t, it) => { const L = it.lines.get(Lm); return t + (L ? L.per * (it.kg || 0) : 0); }, 0);
+      const left = Math.max(0, sup1(Lm).av - resv); if (!(left > 1e-9)) return;
+      const feed = new Map(); items.forEach((it) => it.lines.forEach((L) => { if (L.old.has(Lm)) feed.set(L.g, (feed.get(L.g) || 0) + L.per * (it.kg || 0)); }));
+      const tot = [...feed.values()].reduce((t, v) => t + v, 0);
+      feed.forEach((v, g) => { const G = groups.get(g), q = tot > 1e-12 ? left * v / tot : left / feed.size; G.av += q; G.oldIn.push({ c: Lm, q }); G.stok += q; G.codes.add(Lm); });
+    });
     // kg maksimal tiap SKU sendirian
     items.forEach((it) => { it.alone = Math.min(Infinity, ...[...it.lines.values()].map((L) => groups.get(L.g).av / L.per)); });
     // SKU dengan rencana: bagi proporsional (iteratif); SKU tanpa rencana: maksimal dari sisa
