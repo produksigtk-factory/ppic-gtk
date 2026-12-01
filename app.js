@@ -9628,8 +9628,9 @@
     if (isLtPr(g.kodePr)) return ltLampHtml(g, print);
     { // PR campuran: material LT Panjang memakai lampiran LT
       const ltK = new Set(prHitungOf(g.kodePr).filter((x) => x.data && x.data.v === 'lt').map((x) => x.kode));
-      if (ltK.size) {
-        const isL = (r) => ltK.has(String(r.kode).trim()), gr = Object.assign({}, g, { rows: g.rows.filter((r) => !isL(r)) }), gl = Object.assign({}, g, { rows: g.rows.filter(isL) });
+      const isL0 = (r) => ltK.has(String(r.kode).trim());
+      if (ltK.size && g.rows.some(isL0)) {
+        const isL = isL0, gr = Object.assign({}, g, { rows: g.rows.filter((r) => !isL(r)) }), gl = Object.assign({}, g, { rows: g.rows.filter(isL) });
         return (gr.rows.some((r) => r.status !== 'Batal') ? prHitungHtml(gr, print) : '') + ltLampHtml(gl, print);
       }
     }
