@@ -7664,7 +7664,7 @@
         if (!String(r.buka || '').trim() && L.saran) { set('buka', L.saran); r.bukaManual = true; }
         prAutoKurang(r); const ki = tr.querySelector('[data-k=kurang]'); if (ki && !r.kurangManual) ki.value = r.kurang || '';
         r._lt = true; r._minDays = Math.round((Number(L.lt) || 0) * 30.44) || PR_KIRIM_MIN; r._parts = prPartsLt(L); D.autoKirim(i);
-        const mq = body.querySelector(`#prEdRows tr[data-i="${i}"] .pr-calcn`); if (mq) mq.textContent = `LT ${L.lt} bln · stok awal ${fmtDate(L.stokDate)} · ${L.hz} bln dari avg SO ${monShort(L.avgMs[0])}–${monShort(L.avgMs[5])} · ${LT_ST[L.status][0]}${L.batas ? ' · batas buka PO ' + fmtDate(L.batas) : ''}${(P.lt || []).some((x) => x.aktif && x.kode === k) ? '' : ' · ⚠ bukan material LT'}`;
+        const mq = body.querySelector(`#prEdRows tr[data-i="${i}"] .pr-calcn`); if (mq) mq.textContent = `LT ${L.lt} bln · stok awal ${fmtDate(L.stokDate)} · ${L.hz} bln: ${(L.planMs || []).length ? `Plan ${L.planMs.map((x) => monShort(x.b)).join('+')} + ` : ''}${L.nSo ?? L.hz} bln avg SO ${monShort(L.avgMs[0])}–${monShort(L.avgMs[5])} · ${LT_ST[L.status][0]}${L.batas ? ' · batas buka PO ' + fmtDate(L.batas) : ''}${(P.lt || []).some((x) => x.aktif && x.kode === k) ? '' : ' · ⚠ bukan material LT'}`;
         return;
       }
       const pt = prPatch(k, r.tb, D);
