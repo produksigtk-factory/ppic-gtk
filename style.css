@@ -2553,3 +2553,8 @@ table.lp-mini thead th { background: #f2f5f2; font-weight: 600; }
 table.lp-mini thead th small { display: block; font-weight: 400; color: #666; font-size: 10.5px; }
 table.lp-mini tbody th { text-align: left; font-weight: 500; background: #fafbfa; }
 table.lp-mini tr.lp-mini-s td { font-weight: 700; }
+/* rincian per material: 2 kolom supaya halaman tidak banyak */
+.lp-blk-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; align-items: start; }
+.lp-blk-grid .lp-blk { min-width: 0; }
+.lp-blk-grid table.lp-mini { width: 100%; }
+.lp-blk-grid table.lp-mini th, .lp-blk-grid table.lp-mini td { padding: 2px 4px; }
