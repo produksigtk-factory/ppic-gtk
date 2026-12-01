@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7b66a0de">
+<link rel="stylesheet" href="style.css?v=2d6c669e">
 </head>
 <body>
 <div class="shell">
@@ -1297,18 +1297,23 @@
             <button class="btn btn-ghost btn-sm" id="ctlXls" type="button">Unduh Excel</button>
           </div>
         </div>
+        <div class="pj-seg ctl-mode" id="ctlMode" role="group" aria-label="Perhitungan">
+          <button type="button" data-m="plan" aria-pressed="true">1. Terhadap Plan</button>
+          <button type="button" data-m="fct" aria-pressed="false">2. Terhadap Forecast</button>
+          <button type="button" data-m="so" aria-pressed="false">3. Terhadap L6M (Sell In)</button>
+        </div>
+        <p class="ctl-how" id="ctlHow"></p>
         <div class="ctl-bar">
-          <div class="ctl-kpis" id="ctlKpi"></div>
           <div class="ctl-per">
-            <label class="ctl-m"><span>Rata-rata Sell In</span><select id="ctlFrom" aria-label="Bulan awal rata-rata Sell In"></select><span>s/d</span><select id="ctlTo" aria-label="Bulan akhir rata-rata Sell In"></select></label>
-            <label class="ctl-m"><span>Forecast</span><select id="ctlFm" aria-label="Bulan forecast"></select></label>
+            <label class="ctl-m" id="ctlPerSo" hidden><span>Rata-rata Sell In</span><select id="ctlFrom" aria-label="Bulan awal rata-rata Sell In"></select><span>s/d</span><select id="ctlTo" aria-label="Bulan akhir rata-rata Sell In"></select></label>
+            <label class="ctl-m" id="ctlPerF" hidden><span>Forecast bulan</span><select id="ctlFm" aria-label="Bulan forecast"></select></label>
           </div>
           <div class="ctl-opts">
             <label class="tb-check"><input type="checkbox" id="ctlPoWarn"> Ada PO telat / tanpa jadwal</label>
             <label class="tb-check"><input type="checkbox" id="ctlSubOnly"> Material pengganti</label>
-            <div class="pj-seg" id="ctlView" role="group" aria-label="Tampilan kolom"><button type="button" data-v="full" aria-pressed="true">Lengkap</button><button type="button" data-v="short" aria-pressed="false">Ringkas</button></div>
           </div>
         </div>
+        <div class="ctl-kpis" id="ctlKpi"></div>
         <p class="hint" id="ctlInfo"></p>
         <p class="lead" id="ctlLoad" hidden></p>
         <div class="table-wrap pl-wrap ctl-wrap"><table class="po-table pl-table ctl-table" id="ctlTable">
@@ -1417,7 +1422,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=460a9638"></script>
+<script src="app.js?v=c3eaa19b"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

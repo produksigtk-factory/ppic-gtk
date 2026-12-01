@@ -2489,3 +2489,11 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .ctl-b.ctl-pr { background: #efe9fb; color: #5a3ea8; }
 .ctl-kpi.ctl-pr b { color: #5a3ea8; }
 .ctl-prq { color: #5a3ea8; font-weight: 600; }
+.ctl-mode { margin: 2px 0 8px; }
+.ctl-mode button { font-size: 13.5px; padding: 8px 16px; }
+.ctl-how { margin: 0 0 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; }
+.ctl-per:has(> label:not([hidden])) { display: flex; }
+.ctl-per:not(:has(> label:not([hidden]))) { display: none; }
+.ctl-b.ctl-na { background: var(--paper); color: var(--muted); }
+.ctl-kpi.ctl-na b { color: var(--muted); }
+.ctl-table td small.ctl-warn { white-space: nowrap; }
