@@ -4476,6 +4476,88 @@
   const kfBomOpts = (code, cur) => { const list = MRP.byProduct.get(code) || [], def = activeBom(code); if (!list.length) return '<option value="">(kode tidak punya BOM)</option>';
     return list.map((b) => `<option value="${esc(b.id)}"${b.id === (cur || (def && def.id)) ? ' selected' : ''}>${esc(refOf(b))}${def && b.id === def.id ? ' (default)' : ''}${b.batch ? ` · batch ${fmtQ(b.batch)} ${esc(b.uom || '')}` : ''}</option>`).join(''); };
   const kfWkOpts = (sel) => `<option value="">–</option>` + kfWeeks().map((w) => `<option value="${w.bulan}|${w.week}"${sel === w.bulan + '|' + w.week ? ' selected' : ''}>${esc(wLabel(w))} ${w.bulan.slice(0, 4)} · ${fmtDate(w.start).slice(0, 6)}–${fmtDate(w.end).slice(0, 6)}</option>`).join('');
+  // "+ Tambah manual": pilih satu MO (satuan) atau beberapa produk dalam satu hari
+  function kfManChoose() {
+    openDialog({ title: 'Tambah produksi manual', ok: 'Lanjut', wide: false,
+      body: `<p class="dlg-lead">Mau menambah dengan cara apa?</p>
+        <label class="pr-src"><input type="radio" name="mode" value="day" checked><span><b>Satu hari, beberapa produk</b><small>Pilih tanggal produksi, lalu daftar produk + kg. Nomor MAN berurutan, Pcs dihitung dari kg, dan ekstrak yang diperlukan langsung dibuat di tanggal yang sama.</small></span></label>
+        <label class="pr-src"><input type="radio" name="mode" value="one"><span><b>Satuan</b><small>Satu MO dengan pengaturan lengkap (Pcs/Kg, BoM, week, ekstrak).</small></span></label>`,
+      onSubmit: async (fd) => { setTimeout(() => (fd.mode === 'one' ? kfManDialog() : kfManDayDialog()), 0); return ''; } });
+  }
+  function kfManDayDialog() {
+    const codes = kfCodeList(), today = todayStr();
+    const D = { tgl: today, rows: [{ code: '', qty: '' }, { code: '', qty: '' }, { code: '', qty: '' }] };
+    // kg → pcs (dibulatkan) → kg dari pcs, sama seperti MO Odoo; ekstrak dari BoM default
+    const plan = (r) => {
+      const code = String(r.code || '').trim(), q = Number(String(r.qty || '').replace(',', '.')) || 0;
+      if (!code) return null;
+      if (!MRP.byProduct.has(code)) return { err: 'tidak punya BoM' };
+      if (!(q > 0)) return { err: 'isi qty' };
+      const bom = activeBom(code); if (!bom) return { err: 'tidak punya BoM' };
+      const pcsU = planUnit(code) === 'pcs';
+      if (kfIsEk(code)) { const c = kfCalc(code, q, 'Kg'); return { code, qty: q, uom: 'Kg', c, txt: `${fmtKg(q)} kg (ekstrak)` }; }
+      if (pcsU) { const c = kfCalc(code, q, 'Pcs'); return { code, qty: Math.round(q), uom: 'Pcs', c, txt: `${fmtQ(Math.round(q))} pcs (Banded/KIT)` }; }
+      const pcs = bom.batch ? Math.round((q * bom.batch) / 1000) : 0;
+      if (!(pcs > 0)) return { err: 'BoM tanpa ukuran batch, isi lewat Satuan' };
+      const c = kfCalc(code, pcs, 'Pcs');
+      return { code, qty: pcs, uom: 'Pcs', c, txt: `${fmtQ(pcs)} pcs = ${fmtKg(c.kg)} kg${c.ek ? ` · ekstrak ${esc(c.ek)} ${fmtKg(Math.round(c.ekKg * 100) / 100)} kg` : ''}` };
+    };
+    const rowHtml = (r, i) => { const p = plan(r); return `<tr data-i="${i}"><td class="num">${i + 1}</td>
+      <td><input data-k="code" list="kfDayCodes" value="${esc(r.code)}" autocomplete="off" aria-label="Kode produk baris ${i + 1}" placeholder="SKU"></td>
+      <td class="kfd-nm">${esc(codes.get(String(r.code || '').trim()) || '')}</td>
+      <td><input data-k="qty" value="${esc(r.qty)}" inputmode="decimal" aria-label="Qty baris ${i + 1}" placeholder="kg"></td>
+      <td class="kfd-res">${p ? (p.err ? `<span class="pl-bad">${esc(p.err)}</span>` : p.txt) : ''}</td>
+      <td><button type="button" class="btn-link danger" data-rm="${i}" title="Hapus baris">×</button></td></tr>`; };
+    const paint = () => { const tb = $('dlgBody').querySelector('#kfDayRows'); if (tb) tb.innerHTML = D.rows.map(rowHtml).join(''); sumUp(); };
+    const sumUp = () => {
+      const w = weekOfDate(D.tgl), P2 = D.rows.map(plan).filter((x) => x && !x.err), ek = P2.filter((x) => x.c.ek).length;
+      const box = $('dlgBody').querySelector('#kfDaySum'); if (!box) return;
+      box.innerHTML = !w ? '<span class="pl-bad">Tanggal ini belum ada di PEMBAGIAN_WEEK.</span>'
+        : `${esc(fmtDate(D.tgl))} masuk <b>${esc(wLabel(w))} ${w.bulan.slice(0, 4)}</b> · ${P2.length} MO produk${ek ? ` + ${ek} MO ekstrak` : ''} · nomor mulai <b>${esc(manNextNo())}</b>`;
+    };
+    openDialog({
+      title: 'Tambah produksi manual — satu hari', ok: 'Tambah semua', wide: 'x',
+      body: `<p class="dlg-lead">Isi tanggal produksi dan daftar produk (qty dalam <b>kg</b>; Banded/KIT dalam pcs). Tiap baris = satu MO manual. Bila produk memakai ekstrak, MO ekstraknya ikut dibuat di tanggal yang sama (nomor berikutnya, catatan "Ekstrak untuk …").</p>
+        <div class="form-grid"><label class="field"><span>Tanggal produksi *</span><input type="date" name="tgl" value="${today}" required></label></div>
+        <div class="table-wrap"><table class="po-table kfd-t"><thead><tr><th>No</th><th>Kode produk</th><th>Nama</th><th>Qty (kg)</th><th>Hasil</th><th></th></tr></thead><tbody id="kfDayRows"></tbody></table></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="kfDayAdd">Tambah baris</button>
+        <p class="check" id="kfDaySum"></p>
+        <datalist id="kfDayCodes">${[...codes].map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('')}</datalist>`,
+      onSubmit: async (fd) => {
+        D.tgl = fd.tgl || D.tgl;
+        const w = weekOfDate(D.tgl); if (!w) throw new Error('Tanggal produksi belum ada di PEMBAGIAN_WEEK.');
+        const L = D.rows.map((r) => ({ r, p: plan(r) })).filter((x) => x.p);
+        const bad = L.filter((x) => x.p.err); if (bad.length) throw new Error(`Periksa baris: ${bad.map((x) => `${x.r.code} (${x.p.err})`).join(', ')}`);
+        if (!L.length) throw new Error('Isi minimal satu produk.');
+        const made = [];
+        L.forEach(({ p }) => {
+          const no = manNextNo(), name = codes.get(p.code) || ((MRP.master.get(p.code) || {}).name) || '';
+          const row = { no, code: p.code, name, qty: p.qty, uom: p.uom, bom: p.c.bom, kg: p.c.kg, ek: p.c.ek, ekKg: p.c.ekKg, note: p.c.note || '', bulan: w.bulan, week: w.week, tgl: D.tgl, moEk: '' };
+          P.kfDraft.set(no, row); made.push(no);
+          if (p.c.ek) {
+            const eno = manNextNo(), ec = kfCalc(p.c.ek, p.c.ekKg, 'Kg');
+            P.kfDraft.set(eno, { no: eno, code: p.c.ek, name: ekShortK(p.c.ek), qty: p.c.ekKg, uom: 'Kg', bom: ec.bom, kg: p.c.ekKg, ek: '', ekKg: '', note: `Ekstrak untuk ${no}`, bulan: w.bulan, week: w.week, tgl: D.tgl, moEk: '' });
+            row.moEk = eno; made.push(eno);
+          }
+        });
+        renderKonf();
+        return `${made.length} MO manual ditambahkan untuk ${fmtDate(D.tgl)} (${made[0]} s/d ${made[made.length - 1]}). Klik "Simpan perubahan" untuk menyimpan ke Google Sheet.`;
+      },
+    });
+    paint();
+    const body = $('dlgBody');
+    body.querySelector('[name=tgl]').addEventListener('change', (e) => { D.tgl = e.target.value; sumUp(); });
+    body.querySelector('#kfDayAdd').addEventListener('click', () => { D.rows.push({ code: '', qty: '' }); paint(); const x = body.querySelector(`#kfDayRows tr[data-i="${D.rows.length - 1}"] [data-k=code]`); if (x) x.focus(); });
+    body.addEventListener('click', (e) => { const b = e.target.closest('#kfDayRows [data-rm]'); if (!b) return; D.rows.splice(Number(b.dataset.rm), 1); if (!D.rows.length) D.rows.push({ code: '', qty: '' }); paint(); });
+    body.addEventListener('input', (e) => {
+      const inp = e.target.closest('#kfDayRows [data-k]'); if (!inp) return;
+      const tr = inp.closest('tr'), i = Number(tr.dataset.i), r = D.rows[i]; r[inp.dataset.k] = inp.value;
+      tr.querySelector('.kfd-nm').textContent = codes.get(String(r.code || '').trim()) || '';
+      const p = plan(r); tr.querySelector('.kfd-res').innerHTML = p ? (p.err ? `<span class="pl-bad">${esc(p.err)}</span>` : p.txt) : '';
+      if (inp.dataset.k === 'code' && planUnit(String(r.code || '').trim()) === 'pcs') tr.querySelector('[data-k=qty]').placeholder = 'pcs';
+      sumUp();
+    });
+  }
   function kfManDialog() {
     const codes = kfCodeList(), cur = weekOfDate(todayStr()), curK = cur ? cur.bulan + '|' + cur.week : '';
     const no = manNextNo();
@@ -5093,7 +5175,7 @@
     $('dlgBody').addEventListener('change', (e) => { if (seq !== dlgSeq) return; if (e.target.id === 'kfAck') $('dlgOk').disabled = !e.target.checked; });
   }
   $('kfCheck').addEventListener('click', (e) => { if (e.target.closest('[data-kfreopen]') && P.kfProp) needEdit(() => kfReview1(P.kfProp)); });
-  $('kfManBtn').addEventListener('click', () => needEdit(kfManDialog));
+  $('kfManBtn').addEventListener('click', () => needEdit(kfManChoose));
   /* ---------- Upload manual (Excel: KODE, TONASE, TANGGAL) → baris MAN + ekstrak manual, review 2 langkah ---------- */
   const mxDate = (v) => {
     if (v === '' || v === null || v === undefined) return '';

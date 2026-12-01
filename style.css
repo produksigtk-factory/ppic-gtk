@@ -2558,3 +2558,9 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .lp-blk-grid .lp-blk { min-width: 0; }
 .lp-blk-grid table.lp-mini { width: 100%; }
 .lp-blk-grid table.lp-mini th, .lp-blk-grid table.lp-mini td { padding: 2px 4px; }
+
+/* Tambah manual — satu hari */
+.kfd-t { table-layout: fixed; width: 100%; }
+.kfd-t th:nth-child(1) { width: 36px; } .kfd-t th:nth-child(2) { width: 150px; } .kfd-t th:nth-child(3) { width: 26%; }
+.kfd-t th:nth-child(4) { width: 100px; } .kfd-t th:nth-child(6) { width: 36px; }
+.kfd-t input { width: 100%; box-sizing: border-box; }
