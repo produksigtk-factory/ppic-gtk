@@ -2518,3 +2518,6 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .lp-rk-how { font-size: 13px; margin: 6px 0 0; line-height: 1.4; }
 .lp-rk .muted { color: #666; }
 @media print { body.printing-pr #prPrintRoot .pr-lamp-page.lp-rk-cont { page-break-before: auto; break-before: auto; margin-top: 18px; } .lp-rk-t tr { page-break-inside: avoid; } }
+.pl-perlu td.pbo-c { cursor: pointer; }
+.pl-perlu td.pbo-c:hover { background: #eef6f0; }
+.pl-perlu td.pbo-c.num:hover > b, .pl-perlu td.pbo-c.num:hover { text-decoration: underline dotted; }
