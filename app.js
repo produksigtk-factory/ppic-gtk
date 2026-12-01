@@ -8156,7 +8156,7 @@
       body = r.saran > 1e-9 ? `<p>Kurang ${fq(r.kurang)}${r.prq ? ` − PR dalam proses ${fq(r.prq)}` : ''} = <b>${fq(r.saran)}</b> ${u}. Angka ini masuk sebagai Jumlah Buka PO saat Buat PR; boleh diubah di formulir (mis. dibulatkan ke MoQ).</p>${(() => { const H = prHist(r.code); return H && !H.none ? `<p>Histori PO: ${nf.format(H.n)} PO · range ${prNumTxt(H.lo)}–${prNumTxt(H.hi)} ${esc(H.uom)}${H.med !== null ? ` · median ${prNumTxt(Math.round(H.med * 100) / 100)}` : ''}.</p>` : ''; })()}`
         : `<p>Total OS PO sudah menutup kebutuhan, jadi tidak perlu buka PO baru. Tapi saldo minus mulai ${esc(r.minus || '–')} karena PO belum datang tepat waktu — follow up supplier untuk mempercepat kiriman.</p>`;
     }
-    openDialog({ title: `${r.code} · ${title}`, ok: 'Tutup', cancel: false, wide: true, body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)}</p>${body}` });
+    openDialog({ title: `${r.code} · ${title}`, ok: 'Tutup', cancel: false, wide: 'x', body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)}</p>${body}` });
   }
   async function renderPerlu() {
     const box = $('pboRows'); if (!box) return;
