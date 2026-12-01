@@ -265,6 +265,8 @@
     box.hidden = !show;
     if (!show) return;
     const ut = uploadTimes();
+    let noInc = true; try { noInc = !P.incK; } catch (e) { noInc = false; }
+    if (noInc && !state._incKick) { state._incKick = 1; mrpReady().then(() => { try { renderFresh(); } catch (e) { /* abaikan */ } }); }
     const whenOf = (t) => { const d = String(t).slice(0, 10), c = String(t).slice(11, 16); return d === todayStr() ? `hari ini ${c}` : `${fmtDate(d)} ${c}`; };
     let level, title, note;
     if (!ut.det && !ut.del) {
@@ -275,11 +277,11 @@
       // Dinilai dari file yang paling lama tidak diperbarui
       const files = [['PO-DET', ut.det], ['PO-DEL', ut.del]].map(([f, t]) => ({ f, t, n: t ? workdaysSince(String(t).slice(0, 10)) : Infinity }));
       const worst = files.reduce((a, b2) => (b2.n > a.n ? b2 : a));
-      note = files.map((x) => `${x.f}: ${x.t ? whenOf(x.t) : 'belum pernah'}`).join(' · ') + '.';
+      note = `PO-DET: ${ut.det ? whenOf(ut.det) : 'belum pernah'} · PO-DEL: ${ut.delUp ? whenOf(ut.delUp) : 'belum pernah'}${ut.inc && ut.inc > String(ut.delUp) ? ` (kedatangan diperbarui lewat konfirmasi incoming ${whenOf(ut.inc)})` : ''}.`;
       if (worst.n >= FRESH_LATE) {
         level = 'late';
         title = worst.n === Infinity ? `${worst.f} belum pernah di-upload lewat website.` : `${worst.f} sudah ${worst.n} hari kerja tidak diperbarui.`;
-        note += worst.f === 'PO-DEL' ? ' Status, shortage, dan kalender bisa sudah tidak sesuai Odoo.' : ' PO dan baris baru dari Odoo bisa belum masuk.';
+        note += worst.f === 'PO-DEL' ? ' Status, shortage, dan kalender bisa sudah tidak sesuai Odoo.' : ' PO dan baris baru dari Odoo bisa belum masuk (PR yang sudah dibuat tetap terhitung sebagai PR dalam proses).';
       } else if (worst.n >= FRESH_WARN) {
         level = 'warn';
         title = `${worst.f} terakhir diperbarui ${worst.n} hari kerja lalu.`;
@@ -463,9 +465,12 @@
   // Waktu upload terakhir per file. Apps Script lama hanya mengirim baris LOG_UPLOAD terakhir.
   function uploadTimes() {
     const up = state.lastUpload;
-    if (!up) return { det: '', del: '' };
-    if ('detTime' in up) return { det: up.detTime || '', del: up.delTime || '' };
-    return { det: up.det ? up.time : '', del: up.del ? up.time : '' };
+    // Konfirmasi incoming (Proyeksi Stok / Plotting Harian) = memperbarui kedatangan PO-DEL; dipakai bila lebih baru dari upload PO-DEL
+    let inc = ''; try { inc = P.incK && P.incK.length ? P.incK.map((k) => String(k.time || '')).filter(Boolean).sort().pop() || '' : ''; } catch (e) { inc = ''; }
+    let det = '', del = '';
+    if (up) { if ('detTime' in up) { det = up.detTime || ''; del = up.delTime || ''; } else { det = up.det ? up.time : ''; del = up.del ? up.time : ''; } }
+    const delEff = inc && inc > String(del) ? inc : del;
+    return { det, del: delEff, delUp: del, inc };
   }
   function renderDataInfo() {
     try { if (P.ready) paintCalcFlags(); } catch (e) { /* data MRP belum siap */ }
@@ -7106,7 +7111,7 @@
       const n = t ? workdaysSince(String(t).slice(0, 10)) : Infinity;
       if (n >= FRESH_WARN) T.push({ id: 'po-basi-' + f, proj: 'PO', level: n >= FRESH_LATE ? 'urgent' : 'check',
         title: `Upload export ${f} dari Odoo`, count: n === Infinity ? 0 : n, unit: n === Infinity ? '' : 'hari kerja',
-        desc: t ? `Terakhir di-upload ${String(t).slice(0, 16)}. Angka PO di website bisa sudah tidak sesuai Odoo.` : 'Belum pernah di-upload lewat website.',
+        desc: t ? (f === 'PO-DEL' && ut.inc && t === ut.inc ? `Kedatangan terakhir diperbarui lewat konfirmasi incoming ${String(t).slice(0, 16)} (upload PO-DEL ${String(ut.delUp).slice(0, 16)}).` : `Terakhir di-upload ${String(t).slice(0, 16)}. Angka PO di website bisa sudah tidak sesuai Odoo.`) : 'Belum pernah di-upload lewat website.',
         link: '#/po/update', linkLabel: 'Update Data PO', keys: [f + String(t).slice(0, 10)], items: [] });
     });
     const short = uniq(rows.filter((r) => r.shortage > 0)).sort((a, b) => (b.lateDays || 0) - (a.lateDays || 0));
@@ -7644,6 +7649,8 @@
           ...PR_NUM.map((k) => (k === 'pakai' ? prPakaiVal(r.pakai) : prNum(r[k]))), r.kirim || '', r.pos.join(', '), all || r.status]) } });
         setPrData(res.pr); if (res.prStatus) setPrStatus(res.prStatus); if (res.prHitung) setPrHitung(res.prHitung); if (res.editLog) state.editLog = res.editLog;
         renderPrRekap(); renderLog();
+        // material yang sudah masuk PR dikeluarkan dari keranjang centang
+        try { let ch = false; rows.forEach((r) => { if (PRB.delete(String(r.kode).trim())) ch = true; }); if (ch) prbPaintBtns(); } catch (e) { /* abaikan */ }
         return `${res.codes[0]} tersimpan.`;
       },
     });
@@ -7814,9 +7821,9 @@
     }
     openDialog({ title: 'Tambah PR baru', ok: 'Lanjut', wide: false,
       body: `<p class="dlg-lead">Mulai dari mana?</p>
-        <label class="pr-src"><input type="radio" name="src" value="short" checked><span><b>Dari stok yang kurang</b><small>Pilih material yang saldonya minus menurut Stok Terkini − Kebutuhan (dipisah RM dan PM), lalu daftar materialnya otomatis masuk ke formulir.</small></span></label>
-        <label class="pr-src"><input type="radio" name="src" value="manual"><span><b>Manual</b><small>Formulir kosong, ketik kode material sendiri.</small></span></label>`,
-      onSubmit: async (fd) => { setTimeout(() => (fd.src === 'manual' ? prEdit('') : prPickShort()), 0); return ''; } });
+        <label class="pr-src"><input type="radio" name="src" value="perlu" checked><span><b>Pilih dari Perlu Buka PO</b><small>Buka menu Perlu Buka PO (dan Material LT &amp; Saran PO untuk LT Panjang), centang materialnya, lalu tekan Buat PR — bisa PR baru atau digabung ke PR yang sudah ada.</small></span></label>
+        <label class="pr-src"><input type="radio" name="src" value="manual"><span><b>Formulir kosong</b><small>Ketik kode material sendiri; angka dihitung otomatis.</small></span></label>`,
+      onSubmit: async (fd) => { setTimeout(() => { if (fd.src === 'manual') prEdit(''); else location.hash = '#/pr/perlu'; }, 0); return ''; } });
   });
   // Daftar material yang kurang (kolom "Kurang" Proyeksi Stok, rentang & cara hitung sesuai menu Proyeksi Stok) → isi formulir PR
   async function prPickShort() {
@@ -8055,9 +8062,11 @@
   /* ================= PERLU BUKA PO: rangkuman material (bukan LT Panjang) yang perlu dibuka PO, dihitung sama dengan Formulir PR ================= */
   const PL = { q: '', grp: '', st: '', rows: null };
   // Keranjang PR: material yang dicentang di Perlu Buka PO (non-LT) dan Material LT & Saran PO (LT), digabung jadi satu PR
-  const PRB = new Map();   // kode → { lt, nama, jenis, saran }
+  const PRB = new Map();   // kode → { lt, nama, jenis, saran }; disimpan di browser ini sampai material masuk PR
+  try { (JSON.parse(localStorage.getItem('ppic_pr_basket') || '[]') || []).forEach(([k, v]) => { if (k && v) PRB.set(k, v); }); } catch (e) { /* storage tidak tersedia */ }
+  const prbSave = () => { try { localStorage.setItem('ppic_pr_basket', JSON.stringify([...PRB.entries()])); } catch (e) { /* abaikan */ } };
   function prbBtnText() { const n = PRB.size, l = [...PRB.values()].filter((x) => x.lt).length; return n ? `Buat PR (${n} material${l && l < n ? `: ${n - l} non-LT, ${l} LT` : l ? ', LT' : ''})` : 'Buat PR dari yang dicentang'; }
-  function prbPaintBtns() { ['pboMake', 'ltMkPr'].forEach((id) => { const b = $(id); if (b) { b.disabled = !PRB.size; b.textContent = prbBtnText(); } }); }
+  function prbPaintBtns() { prbSave(); ['pboMake', 'ltMkPr'].forEach((id) => { const b = $(id); if (b) { b.disabled = !PRB.size; b.textContent = prbBtnText(); } }); document.querySelectorAll('.prb-clear').forEach((b) => { b.hidden = !PRB.size; }); }
   function prbGo() {
     if (!state.edit.on) { toast('Masuk Mode edit dulu.'); return; }
     if (!PRB.size) return;
@@ -8071,7 +8080,6 @@
         const rows = L.map(([k, x]) => Object.assign(prBlank(), { kode: k, nama: x.nama, jenis: x.jenis, buka: x.saran > 0 ? String(x.saran) : '', stokPending: true }));
         const kp = fd.dst === 'add' ? fd.kodePr : '';
         if (fd.dst === 'add' && !kp) throw new Error('Pilih PR yang mau digabung.');
-        PRB.clear(); prbPaintBtns(); if (state.routeKey === 'pr/perlu') paintPerlu(); if (state.routeKey === 'prlt/material') ltPaint();
         if (state.routeKey !== 'pr/rekap') { location.hash = '#/pr/rekap'; setTimeout(() => prEdit(kp, rows), 400); } else setTimeout(() => prEdit(kp, rows), 0);
         return '';
       } });
@@ -8192,6 +8200,7 @@
     $('pboRows').addEventListener('change', (e) => { const c = e.target.closest('[data-plk]'); if (!c) return; const r = (PL.R ? PL.R.rows : []).find((x) => x.code === c.dataset.plk); if (c.checked && r) PRB.set(r.code, { lt: false, nama: r.name, jenis: r.jenis, saran: r.saran }); else PRB.delete(c.dataset.plk); paintPerlu(); });
     $('pboAll').addEventListener('click', () => { const V = (PL.vis || []).filter((r) => r.saran > 1e-9); const all = V.every((r) => PRB.has(r.code)); V.forEach((r) => (all ? PRB.delete(r.code) : PRB.set(r.code, { lt: false, nama: r.name, jenis: r.jenis, saran: r.saran }))); paintPerlu(); });
     $('pboMake').addEventListener('click', prbGo);
+    document.querySelectorAll('.prb-clear').forEach((b) => b.addEventListener('click', () => { PRB.clear(); prbPaintBtns(); if (state.routeKey === 'pr/perlu') paintPerlu(); if (state.routeKey === 'prlt/material') ltPaint(); }));
   }
   /* ================= PR LEAD TIME PANJANG =================
    * Kebutuhan dari rata-rata SO CSL (PC + Beauty) 6 bulan penuh sebelum tanggal mulai × material per pcs (BoM aktif Parameter SKU).
@@ -8292,9 +8301,10 @@
       const u = useOf(b), open = s + inc; s = R3(open - u);
       proj.push({ b, open: R3(open), inc, use: u, plan: planM.has(b), sal: s });
     }
-    const safety = use;
+    // Stok pengaman = 1 bulan pemakaian rata-rata horizon (Plan untuk bulan yang ada plan, selain itu rata-rata SO)
+    const useH = hz > 0 ? R3(total / hz) : use, safety = useH;
     let habis = '', status = 'green', batas = '', days = null, dip = null;
-    if (use > 1e-9 && !replacedBy) {
+    if (useH > 1e-9 && !replacedBy) {
       // batas buka PO: saat stok + SEMUA OS PO tidak lagi menutup stok pengaman (PO baru hanya bisa menolong setelah OS PO habis terpakai)
       // bulan sejak tanggal mulai (pemakaian per bulan mengikuti Plan bila ada, selain itu rata-rata SO)
       let rem = stok + ospo - safety, t = 0;
@@ -8311,11 +8321,11 @@
         if (nx && ltDiff(habis, dd) > 7) dip = { date: dd, po: nx.po, poDate: nx.d, poQ: nx.q };
       }
     }
-    const kurang = R3(stok + ospo - total), doi = use > 1e-9 ? Math.round(((stok + ospo) / use) * 10) / 10 : null;
+    const kurang = R3(stok + ospo - total), doi = useH > 1e-9 ? Math.round(((stok + ospo) / useH) * 10) / 10 : null;
     const moq = ltMoq(kode), saranRaw = !replacedBy && kurang < 0 ? -kurang : 0;
     const saran = saranRaw > 0 ? Math.ceil(Math.max(saranRaw, moq || 0)) : 0;
     const sub = olds.length || part || replacedBy ? { olds: olds.map((x) => ({ kode: x.lama, skus: x.skus, pakai: x.pakai })), stokOld, lumps, part: part ? { baru: part.baru, skus: part.skus } : null, replacedBy } : null;
-    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, total, planMs, nSo, stokDate: sd, stokOwn, stok, po, ospo, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
+    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, useH, total, planMs, nSo, stokDate: sd, stokOwn, stok, po, ospo, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
   }
   // Pemakai produk rakitan (Banded / 2in1 / KIT) — mengikuti menu BoM Banded/2in1/KIT: hanya produk rakitan aktif,
   // BoM yang dipilih di menu itu, dan hanya baris "Ya digunakan" (ekstrak ditelusuri sampai bahan baku). Khusus PR LT Panjang.
@@ -8389,7 +8399,7 @@
         <dt>Total pemakaian ${d.hz} bln</dt><dd>${n(d.total)}</dd><dt>Pemakaian per bulan (avg SO)</dt><dd>${n(d.use)}</dd>
         <dt>Pemakaian bulan berjalan (MO)</dt><dd>${n(d.moNow)}${d.moOver !== null ? ` <small class="${d.moOver > 0.5 ? 'pl-bad' : 'muted'}">${d.moOver > 0 ? '+' : ''}${d.moOver}%</small>` : ''}</dd>
         <dt>Kekurangan</dt><dd class="${d.kurang < 0 ? 'pl-bad' : ''}"><b>${n(d.kurang)}</b></dd>
-        <dt>DOI</dt><dd>${d.doi === null ? '–' : d.doi + ' bulan'}</dd><dt>Stok pengaman (1 bln)</dt><dd>${n(d.safety)}</dd>
+        <dt>DOI</dt><dd>${d.doi === null ? '–' : d.doi + ' bulan'}</dd><dt>Stok pengaman (1 bln rata-rata horizon)</dt><dd>${n(d.safety)}</dd>
         <dt>Stok + OS PO di bawah stok pengaman</dt><dd>${d.habis ? fmtDate(d.habis) : '–'}</dd><dt>Batas buka PO (− ${d.lt} bln)</dt><dd><b>${d.batas ? fmtDate(d.batas) : '–'}</b> ${ltStatusHtml(d)}</dd>
         <dt>Saran qty PO</dt><dd><b>${d.saran ? n(d.saran) : '–'}</b>${d.moq ? ` <small class="muted">MoQ ${n(d.moq)}</small>` : ''}</dd></dl></div>
       ${d.sub ? `<p class="hint">${d.sub.replacedBy ? `Material ini sudah diganti <b>${esc(d.sub.replacedBy)}</b> untuk semua SKU — kebutuhannya dihitung di ${esc(d.sub.replacedBy)}, tidak ada saran buka PO.` : ''}${d.sub.olds.length ? `Material pengganti: termasuk kebutuhan ${d.sub.olds.map((x) => `${esc(x.kode)}${x.skus.length ? ` (SKU ${esc(x.skus.join(', '))})` : ''}`).join(', ')}; stok & OS PO material lama dipakai lebih dulu.` : ''}${d.sub.part ? ` SKU ${esc(d.sub.part.skus.join(', '))} sudah dialihkan ke ${esc(d.sub.part.baru)}; angka di sini hanya SKU yang tetap memakai ${esc(d.kode)}.` : ''}</p>` : ''}
@@ -8443,7 +8453,7 @@
         ${ltDetailHtml(d)}
         <p class="lp-eqt">PR ini: <b>${n(q)} ${esc(d.uom)}</b>${sch ? ` (${esc(sch)})` : ''} · Kekurangan ${n(d.kurang)} + PR ${n(q)} = <b class="${sisa < -1e-9 ? 'pl-bad' : ''}">Sisa ${n(sisa)}</b>${d.noSo && d.noSo.length ? ` · SKU pemakai tanpa SO: ${esc(d.noSo.join(', '))}` : ''}</p></div>`;
     }).join('');
-    const title = `<div class="pr-lamp-h"><b>Lampiran Perhitungan PR Lead Time Panjang</b> · ${esc(g.kodePr)}${at ? ` · dihitung ${esc(at)}` : ''}</div><p class="lp-how">Kebutuhan = Plan untuk bulan yang sudah ada plan (bulan berjalan: MO + sisa Plan); bulan lain = rata-rata SO CSL (Personal Care + Beauty) 6 bulan penuh sebelum tanggal mulai × material per pcs (BoM aktif). Horizon = lead time + 1 bulan. Kekurangan = Stok awal + OS PO − Total pemakaian horizon. Stok pengaman = 1 bulan pemakaian; batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`;
+    const title = `<div class="pr-lamp-h"><b>Lampiran Perhitungan PR Lead Time Panjang</b> · ${esc(g.kodePr)}${at ? ` · dihitung ${esc(at)}` : ''}</div><p class="lp-how">Kebutuhan = Plan untuk bulan yang sudah ada plan (bulan berjalan: MO + sisa Plan); bulan lain = rata-rata SO CSL (Personal Care + Beauty) 6 bulan penuh sebelum tanggal mulai × material per pcs (BoM aktif). Horizon = lead time + 1 bulan. Kekurangan = Stok awal + OS PO − Total pemakaian horizon. Stok pengaman = 1 bulan pemakaian rata-rata horizon (ikut Plan); batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`;
     return print ? `<section class="pr-lamp-page pr-st-page pr-hit-page lp-print">${title}${blk}</section>` : `${title}${blk}`;
   }
   /* ---------- Control Material (menu Purchase Request) ----------
@@ -8853,7 +8863,7 @@
       body: `<div class="form-grid"><label class="field"><span>Kode material *</span><input name="kode" value="${esc(x.kode)}" list="ltMat" required autocomplete="off"${i >= 0 ? ' readonly' : ''}><small class="muted" id="ltNm">${esc((MRP.master.get(x.kode) || {}).name || '')}</small></label>
         <label class="field"><span>Lead time (bulan) *</span><input name="lt" type="number" step="0.5" min="0.5" value="${x.lt}" required></label>
         <label class="field full"><span>Catatan</span><input name="cat" value="${esc(x.cat)}" placeholder="mis. supplier / negara asal"></label></div><datalist id="ltMat">${opts}</datalist>
-        <p class="hint">Horizon kebutuhan = lead time + 1 bulan; bulan yang sudah ada Plan memakai Plan, bulan lain rata-rata SO. Stok pengaman = 1 bulan pemakaian. Batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`,
+        <p class="hint">Horizon kebutuhan = lead time + 1 bulan; bulan yang sudah ada Plan memakai Plan, bulan lain rata-rata SO. Stok pengaman = 1 bulan pemakaian rata-rata horizon (ikut Plan). Batas buka PO = perkiraan saldo di bawah stok pengaman − lead time.</p>`,
       onSubmit: async (fd) => {
         const kode = String(fd.kode || '').trim(), lt = Number(fd.lt);
         if (!MRP.master.has(kode)) throw new Error(`Kode ${kode || '–'} tidak ada di Daftar Material.`);
@@ -9612,15 +9622,18 @@
   function prUseData(kode, SI) {
     const B = stkBase();
     const cur = B.today.slice(0, 7), months = [3, 2, 1].map((k) => addMonth(cur, -k));
+    // kebutuhan hanya bulan berjalan + bulan depan (sama dengan Formulir PR)
+    const nLim = (() => { const k = B.cols.findIndex((c) => c.bulan > addMonth(B.cur, 1)); return k < 0 ? B.cols.length : k; })();
+    const skuQ = (o, sku) => { const a = o.skuW && o.skuW.get(sku); return a ? a.slice(0, nLim).reduce((t, x) => t + (x || 0), 0) : o.sku.get(sku) || 0; };
     // material pengganti: produk pemakai material lama ikut ditampilkan (ditandai BoM lama)
     const olds = subOldsOf(kode), part = subPartOf(kode), codes = [kode, ...olds.map((x) => x.lama)];
     const skuOk = (c, sku) => { if (c === kode) return !(part && part.skus.includes(sku)); const x = olds.find((y) => y.lama === c); return !x || !x.skus.length || x.skus.includes(sku); };
-    const tot = codes.reduce((t, c) => { const o = B.M.get(c); if (!o) return t; let v = 0; o.sku.forEach((q, sku) => { if (skuOk(c, sku)) v += q; }); return t + v; }, 0);
+    const tot = codes.reduce((t, c) => { const o = B.M.get(c); if (!o) return t; let v = 0; o.sku.forEach((q, sku) => { if (skuOk(c, sku)) v += skuQ(o, sku); }); return t + v; }, 0);
     const L = codes.flatMap((c) => matUsers(c).filter((u) => skuOk(c, u.sku)).map((u) => Object.assign({}, u, { mat: c })));
     // SKU dengan kebutuhan dari MO / plan yang BoM-nya beda dengan BoM aktif tetap dihitung kebutuhannya
     if (codes.length > 1) codes.forEach((c) => { const o = B.M.get(c); if (o) o.sku.forEach((q, sku) => { if (skuOk(c, sku) && !L.some((u) => u.sku === sku)) { const k = P.skus.get(sku) || {}; L.push({ sku, name: k.name || (MRP.master.get(sku) || {}).name || sku, bom: 'BoM MO/plan', perTon: 0, perPcs: 0, mat: c }); } }); });
     const rows = L.map((u) => {
-      const mo = B.M.get(u.mat), need = mo ? mo.sku.get(u.sku) || 0 : 0;
+      const mo = B.M.get(u.mat), need = mo ? skuQ(mo, u.sku) : 0;
       const sell = months.map((b) => (SI ? Math.round(SI.m.get(u.sku + '|' + b) || 0) : null));
       const avg = SI ? sell.reduce((t, x) => t + x, 0) / 3 : null;
       return { sku: u.sku, name: u.name, bom: u.bom, old: u.mat !== kode ? u.mat : undefined, perTon: Math.round(u.perTon * 1e6) / 1e6, perPcs: u.perPcs, need: Math.round(need * 1000) / 1000, share: tot ? need / tot : 0, sell, avg: avg === null ? null : Math.round(avg), setara: avg && u.perPcs ? Math.round(avg * u.perPcs * 1000) / 1000 : null };
@@ -9780,6 +9793,15 @@
     }
     let SI = null; try { SI = await sellInMap(); } catch (e) { SI = null; }
     rows.forEach((r) => { if (ltRow(r)) return; const k = String(r.kode || '').trim(); if (k && !o[k]) { const pt = PRM() === 'lt' ? null : prPatch(k, r.tb, D), d = prCalc(k, 'all', prSchedOf(r), { pool: true, patch: pt && !pt.wait && !pt.none ? pt : null }); if (d) { if (pt && !pt.wait && !pt.none) d.patch = Object.assign(pt, { plan: Math.round((d.butuh - pt.q) * 1000) / 1000 }); d.use = prUseData(k, SI); while (JSON.stringify(d).length > 45000 && d.use.rows.length > 5) { d.use.more += Math.ceil(d.use.rows.length / 3); d.use.rows = d.use.rows.slice(0, Math.floor(d.use.rows.length * 2 / 3)); } o[k] = { hz: 'all', data: d }; } } });
+    // Ubah / gabung ke PR lama: baris lama yang angkanya tidak berubah memakai lampiran yang sudah dibekukan (tidak dihitung ulang)
+    if (D && D.kodePr && !D.refreshAll) {
+      const H0 = prHitungOf(D.kodePr), R0 = (state.prAll || []).filter((x) => x.kodePr === D.kodePr), same = (a, b) => String(prNum(a)) === String(prNum(b));
+      rows.forEach((r) => {
+        const k = String(r.kode || '').trim(), h = H0.find((x) => x.kode === k), r0 = R0.find((x) => String(x.kode).trim() === k);
+        if (!k || r._forceAuto || !h || !r0) return;
+        if (['stok', 'butuh', 'ospo', 'kurang', 'buka'].every((f) => same(r[f], r0[f])) && String(r.kirim || '') === String(r0.kirim || '')) o[k] = { hz: h.hz, data: h.data };
+      });
+    }
     return o;
   }
   /* ---------- Lampiran Status PO: PO outstanding (gantung) per material, dibekukan saat PR disimpan ---------- */
@@ -9823,7 +9845,7 @@
   }
   // Panel Lampiran Perhitungan + Status PO (Formulir PR & Rekap PR)
   function prLampPanel(g, withInc) {
-    return `<div class="pr-st-tools">${withInc ? `<label class="tb-check"><input type="checkbox" id="prHtInc"${PRF.noHt ? '' : ' checked'}> Cetak Lampiran Perhitungan</label><label class="tb-check"><input type="checkbox" id="prStInc"${PRF.noSt ? '' : ' checked'}> Cetak Lampiran Status PO</label><label class="tb-check"><input type="checkbox" id="prUseInc"${PRF.noUse ? '' : ' checked'}> Cetak Lampiran Penggunaan Material</label><label class="tb-check" title="Tanpa centang: lampiran dicetak ringkas, satu tabel per lampiran. Centang untuk ikut mencetak rincian per week, semua PO, dan semua produk."><input type="checkbox" id="prFullInc"${PRF.full ? ' checked' : ''}> Cetak rincian lengkap</label>` : ''}<button type="button" class="btn-link" data-prst-refresh="${esc(g.kodePr)}" title="Hitung & bekukan ulang Lampiran Perhitungan dan Status PO dengan data saat ini (Mode edit)">Perbarui lampiran</button></div>
+    return `<div class="pr-st-tools">${withInc ? `<label class="tb-check"><input type="checkbox" id="prHtInc"${PRF.noHt ? '' : ' checked'}> Cetak Lampiran Perhitungan</label><label class="tb-check" title="Tanpa centang: ringkasan + rincian per material (status PO dan pemakai sudah termasuk). Centang untuk mencetak versi panjang: tabel per week lengkap, Lampiran Status PO, dan Lampiran Penggunaan Material."><input type="checkbox" id="prFullInc"${PRF.full ? ' checked' : ''}> Cetak rincian lengkap</label><span class="pr-full-opts"${PRF.full ? '' : ' hidden'}><label class="tb-check"><input type="checkbox" id="prStInc"${PRF.noSt ? '' : ' checked'}> + Lampiran Status PO</label><label class="tb-check"><input type="checkbox" id="prUseInc"${PRF.noUse ? '' : ' checked'}> + Lampiran Penggunaan Material</label></span>` : ''}<button type="button" class="btn-link" data-prst-refresh="${esc(g.kodePr)}" title="Hitung & bekukan ulang Lampiran Perhitungan dan Status PO dengan data saat ini (Mode edit)">Perbarui lampiran</button></div>
       ${state.noPrHitungScript ? '' : `<div class="pr-hit-sec">${prHitungHtml(g, false)}</div>`}<div class="pr-st-sec">${prStatusHtml(g, false)}</div>${state.noPrHitungScript ? '' : `<div class="pr-st-sec">${prUseHtml(g, false)}</div>`}`;
   }
   async function prRefreshLamp(kodePr, after) {
@@ -10104,7 +10126,7 @@
     $('prFormPo').innerHTML = g && !g.batal ? `No PO terbit dari PR ini: ${pos.length ? g.rows.filter((r) => r.status !== 'Batal' && r.pos.length).map((r) => `<span class="pr-pochip"><span class="mono">${esc(r.kode)}</span> ${prPoLinks(r)}</span>`).join(' ') : '<span class="muted">belum ada</span>'}` : '';
   }
   $('prKode').addEventListener('input', () => { PRF.kode = $('prKode').value.trim(); prRenderForm(); });
-  $('prFormStatus').addEventListener('change', (e) => { if (e.target.id === 'prStInc') PRF.noSt = !e.target.checked; if (e.target.id === 'prHtInc') PRF.noHt = !e.target.checked; if (e.target.id === 'prUseInc') PRF.noUse = !e.target.checked; if (e.target.id === 'prFullInc') PRF.full = e.target.checked; });
+  $('prFormStatus').addEventListener('change', (e) => { if (e.target.id === 'prStInc') PRF.noSt = !e.target.checked; if (e.target.id === 'prHtInc') PRF.noHt = !e.target.checked; if (e.target.id === 'prUseInc') PRF.noUse = !e.target.checked; if (e.target.id === 'prFullInc') { PRF.full = e.target.checked; document.querySelectorAll('.pr-full-opts').forEach((x) => { x.hidden = !PRF.full; }); } });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-prst-refresh]'); if (b) { const inDlg = !!b.closest('#dlg'); prRefreshLamp(b.dataset.prstRefresh, () => { prRenderForm(); if (inDlg) prLampDialog(b.dataset.prstRefresh); }); return; }
   });
