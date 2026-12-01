@@ -2521,3 +2521,7 @@ body[data-cslseg="beauty"] label:has(> #coGrp) { display: none; }
 .pl-perlu td.pbo-c { cursor: pointer; }
 .pl-perlu td.pbo-c:hover { background: #eef6f0; }
 .pl-perlu td.pbo-c.num:hover > b, .pl-perlu td.pbo-c.num:hover { text-decoration: underline dotted; }
+.lp-rk-t { table-layout: auto; width: 100%; }
+.lp-rk-t td, .lp-rk-t th { white-space: normal; }
+.lp-rk-t td.lp-bas-c { text-align: left; }
+.lp-rk-t td.lp-rk-cat { min-width: 140px; }
