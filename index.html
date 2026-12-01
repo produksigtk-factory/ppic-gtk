@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8712327a">
+<link rel="stylesheet" href="style.css?v=52636d3e">
 </head>
 <body>
 <div class="shell">
@@ -1290,27 +1290,30 @@
         <div class="toolbar">
           <label class="tb-search"><span class="sr">Cari material</span><input type="search" id="ctlQ" placeholder="Cari kode / nama material"></label>
           <label class="tb-field"><span class="sr">RM / PM</span><select id="ctlGrp"><option value="">RM &amp; PM</option><option value="RM">RM</option><option value="PM">PM</option></select></label>
-          <label class="tb-field"><span class="sr">Tampilkan</span><select id="ctlShow"><option value="used">Yang dipakai (plan / SO / forecast)</option><option value="all">Semua (termasuk stok & PO saja)</option></select></label>
-          <label class="tb-field ctl-m"><span>Rata-rata Sell In</span><select id="ctlFrom"></select><span>s/d</span><select id="ctlTo"></select></label>
-          <label class="tb-field ctl-m"><span>Forecast</span><select id="ctlFm"></select></label>
+          <label class="tb-field"><span class="sr">Kategori</span><select id="ctlKat"><option value="">Semua kategori</option></select></label>
+          <label class="tb-field"><span class="sr">Tampilkan</span><select id="ctlShow"><option value="used">Yang dipakai (plan / SO / forecast)</option><option value="all">Semua (termasuk stok &amp; PO saja)</option></select></label>
           <div class="toolbar-actions">
             <button class="btn btn-ghost btn-sm" id="ctlGab" type="button" title="SO kode lama dijumlahkan ke kode baru (contoh BHAD001 → BHAD011)">Gabung kode SO</button>
             <button class="btn btn-ghost btn-sm" id="ctlXls" type="button">Unduh Excel</button>
           </div>
         </div>
-        <div class="ctl-kpis" id="ctlKpi"></div>
+        <div class="ctl-bar">
+          <div class="ctl-kpis" id="ctlKpi"></div>
+          <div class="ctl-per">
+            <label class="ctl-m"><span>Rata-rata Sell In</span><select id="ctlFrom" aria-label="Bulan awal rata-rata Sell In"></select><span>s/d</span><select id="ctlTo" aria-label="Bulan akhir rata-rata Sell In"></select></label>
+            <label class="ctl-m"><span>Forecast</span><select id="ctlFm" aria-label="Bulan forecast"></select></label>
+          </div>
+          <div class="ctl-opts">
+            <label class="tb-check"><input type="checkbox" id="ctlLtOnly"> Hanya LT Panjang</label>
+            <label class="tb-check"><input type="checkbox" id="ctlPoWarn"> Ada PO telat / tanpa jadwal</label>
+            <label class="tb-check"><input type="checkbox" id="ctlSubOnly"> Material pengganti</label>
+            <div class="pj-seg" id="ctlView" role="group" aria-label="Tampilan kolom"><button type="button" data-v="full" aria-pressed="true">Lengkap</button><button type="button" data-v="short" aria-pressed="false">Ringkas</button></div>
+          </div>
+        </div>
         <p class="hint" id="ctlInfo"></p>
         <p class="lead" id="ctlLoad" hidden></p>
-        <div class="table-wrap pl-wrap ctl-wrap"><table class="po-table pl-table ctl-table">
-          <thead>
-            <tr><th class="pl-sticky pl-c1" rowspan="2">Material</th><th colspan="6" class="ctl-gh">Stok s/d tanggal aktif</th><th colspan="5" class="ctl-gh m-start">Sesudah tanggal aktif s/d akhir bulan aktif</th><th class="ctl-gh m-start">Plan bulan aktif</th><th colspan="4" class="ctl-gh m-start">Rata-rata Sell In (SO) × BoM</th><th colspan="4" class="ctl-gh m-start">Forecast × BoM</th><th colspan="2" class="m-start"></th></tr>
-            <tr><th class="num">Stok Awal<small>upload terakhir</small></th><th class="num">MO lewat</th><th class="num">Incoming</th><th class="num">ADD/FOH/RS</th><th class="num">Stok Terkini</th><th class="num">Stok Gantung</th>
-              <th class="num m-start">MO belum lewat</th><th class="num">Sisa plan tanpa MO</th><th class="num">ADD mendatang</th><th class="num">OS PO</th><th class="num">Sisa</th>
-              <th class="m-start">Habis / batas</th>
-              <th class="num m-start">Kebutuhan /bln</th><th class="num">DOI</th><th>Habis</th><th>Batas buka PO</th>
-              <th class="num m-start">Kebutuhan /bln</th><th class="num">DOI</th><th>Habis</th><th>Batas buka PO</th>
-              <th class="num m-start">Lead time</th><th>Status</th></tr>
-          </thead>
+        <div class="table-wrap pl-wrap ctl-wrap"><table class="po-table pl-table ctl-table" id="ctlTable">
+          <thead id="ctlHead"></thead>
           <tbody id="ctlRows"></tbody>
         </table></div>
         <p class="muted" id="ctlMore"></p>
@@ -1414,7 +1417,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=9d6707c0"></script>
+<script src="app.js?v=2b7524e0"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

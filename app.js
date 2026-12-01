@@ -8141,7 +8141,7 @@
    * Tiga patokan: (1) Plan bulan aktif: saldo harian, tanggal habis; (2) rata-rata Sell In (SO) rentang bulan pilihan × BoM; (3) Forecast bulan pilihan × BoM
    * DOI (bulan) = Sisa ÷ kebutuhan per bulan. Habis = akhir bulan aktif + DOI × 30 hari. Batas buka PO = Habis − lead time
    * Lead time: material LT Panjang = LT-nya (bulan × 30 hari), lainnya 21 hari. Status: Terlambat / Segera ≤ 7 hari / Siapkan ≤ 30 hari / Aman */
-  const CTL = { q: '', grp: '', st: '', show: 'used', from: '', to: '', fm: '', data: null, so: null, fct: null, err: '' };
+  const CTL = { q: '', grp: '', kat: '', ltOnly: false, poWarn: false, subOnly: false, view: 'full', sort: { k: 'st', dir: 1 }, st: '', show: 'used', from: '', to: '', fm: '', data: null, so: null, fct: null, err: '' };
   const CTL_LT_DEF = 21;
   const GABUNG_DEF = [['BHAD001', 'BHAD011', ''], ['BHAC001', 'BHAC011', '']];
   function setGabung(list) { P.gabung = (list || []).map((r) => ({ lama: String(r[0] || '').trim(), baru: String(r[1] || '').trim(), cat: r[2] || '', time: r[3] || '' })).filter((x) => x.lama && x.baru); }
@@ -8277,32 +8277,82 @@
     $('ctlLoad').hidden = true;
     paintCtl();
   }
+  // Kolom Control Material: v = tampil di Ringkas juga; sort = kunci sortir
+  const CTL_COLS = [
+    { g: 'Stok s/d tanggal aktif', c: [
+      { h: 'Stok Awal<small>upload terakhir</small>', num: 1, f: (r, F) => F.n(r.awal) },
+      { h: 'MO lewat', num: 1, f: (r, F) => F.neg(r.moPast) },
+      { h: 'Incoming', num: 1, f: (r, F) => F.pos(r.inc) },
+      { h: 'ADD/FOH/RS', num: 1, f: (r, F) => F.neg(r.addPast) + (r.koreksi ? `<small>koreksi ${r.koreksi > 0 ? '+' : ''}${fq(r.koreksi)}</small>` : '') },
+      { h: 'Stok Terkini', num: 1, v: 1, sort: 'stokT', cls: 'ctl-stk', f: (r) => `<b class="${r.stokT < -1e-9 ? 'pl-bad' : ''}">${fq(r.stokT)}</b>` },
+      { h: 'Stok Gantung', num: 1, f: (r, F) => F.neg(r.gantung) }] },
+    { g: 'Sesudah tanggal aktif s/d akhir bulan aktif', c: [
+      { h: 'MO belum lewat', num: 1, f: (r, F) => F.neg(r.moFut) },
+      { h: 'Sisa plan tanpa MO', num: 1, f: (r, F) => F.neg(r.planCur) },
+      { h: 'ADD mendatang', num: 1, f: (r, F) => F.neg(r.addFut) },
+      { h: 'OS PO', num: 1, v: 1, sort: 'ospo', f: (r, F) => F.pos(r.ospo) + (r.poLate + r.poNone > 1e-9 ? `<small class="ctl-warn" title="Telat ${fq(r.poLate)} · tanpa jadwal ${fq(r.poNone)} — belum tentu datang">⚠ ${fq(r.poLate + r.poNone)} telat/tanpa jadwal</small>` : '') },
+      { h: 'Sisa', num: 1, v: 1, sort: 'sisa', cls: 'ctl-sisa', f: (r) => `<b class="${r.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.sisa)}</b>` }] },
+    { g: 'Plan bulan aktif', c: [
+      { h: 'Habis / batas', v: 1, sort: 'pbatas', f: (r, F) => (r.pP.habis ? `habis ${F.dt(r.pP.habis)}<small>batas ${F.dt(r.pP.batas)}</small>${F.st(r.pP.st)}` : '<span class="muted">cukup s/d akhir bulan</span>') }] },
+    { g: 'Rata-rata Sell In (SO) × BoM', k: 's', c: [
+      { h: 'Kebutuhan /bln', num: 1, v: 1, sort: 'sq', f: (r, F) => F.q(r.pS) },
+      { h: 'DOI', num: 1, v: 1, sort: 'sdoi', f: (r, F) => F.doi(r.pS) },
+      { h: 'Habis', f: (r, F) => F.dt(r.pS.habis) },
+      { h: 'Batas buka PO', v: 1, sort: 'sbatas', f: (r, F) => (r.pS.q > 0 ? F.dt(r.pS.batas) + F.st(r.pS.st) : '') }] },
+    { g: 'Forecast × BoM', k: 'f', c: [
+      { h: 'Kebutuhan /bln', num: 1, v: 1, sort: 'fq', f: (r, F) => F.q(r.pF, 1) },
+      { h: 'DOI', num: 1, v: 1, sort: 'fdoi', f: (r, F) => F.doi(r.pF, 1) },
+      { h: 'Habis', f: (r, F) => F.dt(r.pF.habis) },
+      { h: 'Batas buka PO', v: 1, sort: 'fbatas', f: (r, F) => (r.pF.q > 0 ? F.dt(r.pF.batas) + F.st(r.pF.st) : '') }] },
+    { g: '', c: [
+      { h: 'Lead time', num: 1, v: 1, sort: 'lt', f: (r) => (r.LT.lt ? `${nf.format(r.LT.bln)} bln` : `${r.LT.d} hr`) },
+      { h: 'Status', v: 1, sort: 'st', f: (r, F) => F.st(r.st) }] },
+  ];
+  const CTL_RANK = { late: 0, now: 1, soon: 2, ok: 3 };
+  const ctlKey = (r, k) => {
+    const minB = [r.pP.batas, r.pS.batas, r.pF.batas].filter(Boolean).sort()[0] || '9999';
+    switch (k) {
+      case 'code': return r.code; case 'stokT': return r.stokT; case 'ospo': return r.ospo; case 'sisa': return r.sisa;
+      case 'pbatas': return r.pP.batas || '9999'; case 'sq': return r.pS.q; case 'sdoi': return r.pS.q > 0 ? r.pS.doi : Infinity; case 'sbatas': return r.pS.batas || '9999';
+      case 'fq': return r.pF.q; case 'fdoi': return r.pF.q > 0 ? r.pF.doi : Infinity; case 'fbatas': return r.pF.batas || '9999';
+      case 'lt': return r.LT.d; default: return CTL_RANK[r.st] * 1e5 + (Date.parse(minB) || 9e12) / 864e5 / 1e5;
+    }
+  };
   function paintCtl() {
     const R = ctlCalc(); CTL.data = R;
     const q = CTL.q.toLowerCase();
-    let rows = R.rows.filter((r) => (CTL.show === 'all' || r.used) && (!CTL.grp || r.g === CTL.grp) && (!CTL.st || r.st === CTL.st) && (!q || (r.code + ' ' + r.name).toLowerCase().includes(q)));
-    const rank = { late: 0, now: 1, soon: 2, ok: 3 };
-    rows.sort((a, b) => rank[a.st] - rank[b.st] || String(a.pP.batas || a.pS.batas || a.pF.batas || '9').localeCompare(String(b.pP.batas || b.pS.batas || b.pF.batas || '9')) || a.code.localeCompare(b.code, 'id', { numeric: true }));
+    // kategori dari data
+    const kats = [...new Set(R.rows.filter((r) => r.used || CTL.show === 'all').map((r) => r.kat).filter(Boolean))].sort();
+    $('ctlKat').innerHTML = '<option value="">Semua kategori</option>' + kats.map((k) => `<option${k === CTL.kat ? ' selected' : ''}>${esc(k)}</option>`).join('');
+    const base = R.rows.filter((r) => (CTL.show === 'all' || r.used) && (!CTL.grp || r.g === CTL.grp) && (!CTL.kat || r.kat === CTL.kat) && (!CTL.ltOnly || r.LT.lt)
+      && (!CTL.poWarn || r.poLate + r.poNone > 1e-9) && (!CTL.subOnly || subCodes().has(r.code)) && (!q || (r.code + ' ' + r.name).toLowerCase().includes(q)));
+    const rows = base.filter((r) => !CTL.st || r.st === CTL.st);
+    const { k, dir } = CTL.sort;
+    rows.sort((a, b) => { const x = ctlKey(a, k), y = ctlKey(b, k); const c = typeof x === 'string' ? x.localeCompare(y, 'id', { numeric: true }) : x - y; return c * dir || a.code.localeCompare(b.code, 'id', { numeric: true }); });
     CTL.vis = rows;
-    const cnt = {}; R.rows.filter((r) => r.used).forEach((r) => { cnt[r.st] = (cnt[r.st] || 0) + 1; });
-    $('ctlKpi').innerHTML = ['late', 'now', 'soon', 'ok'].map((k) => `<button type="button" class="ctl-kpi ${CTL_ST[k][1]}${CTL.st === k ? ' is-on' : ''}" data-ctlst="${k}"><b>${nf.format(cnt[k] || 0)}</b><span>${CTL_ST[k][0]}</span></button>`).join('');
-    const fq3 = (v) => (Math.abs(v) > 1e-9 ? fq(v) : '<span class="muted">–</span>');
-    const dt = (d) => (d ? esc(fmtDate(d)) : '<span class="muted">–</span>');
-    const doiT = (p, r) => (p.q > 0 ? `${p.doi <= 0 ? '<b class="pl-bad">0</b>' : nf.format(Math.round(p.doi * 10) / 10)} <small class="muted">bln</small>` : '<span class="muted">No SO</span>');
-    const stB = (s) => (s ? `<span class="ctl-b ${CTL_ST[s][1]}">${CTL_ST[s][0]}</span>` : '');
-    const pc = (p, lbl) => p.q > 0 ? `<td class="num m-start" data-ctlsrc="${lbl}">${fq(p.q)}${p.fromOld ? `<small class="pj-sub is-in">dari pengganti ${esc([...p.fromOld.keys()].join(', '))}</small>` : ''}</td><td class="num">${doiT(p)}</td><td>${dt(p.habis)}</td><td>${dt(p.batas)}${stB(p.st)}</td>`
-      : `<td class="num m-start muted">${lbl === 'f' ? '–' : 'No SO'}</td><td></td><td></td><td></td>`;
-    $('ctlInfo').innerHTML = `Per tanggal aktif <b>${esc(fmtDate(R.tgl))}</b> · bulan aktif <b>${esc(monLabel(R.cur))}</b> (s/d ${esc(fmtDate(R.endCur))}) · stok upload ${esc(fmtDate(R.B.d0))} · OS PO data ${esc((state.lastUpload && state.lastUpload.time) || '–')}. Rata-rata Sell In ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))} (${R.ms.length} bulan)${CTL.lastSo ? `, SO terakhir ${esc(fmtDate(CTL.lastSo))}` : ''}. Forecast ${esc(monLabel(CTL.fm))}. Lead time: LT Panjang sesuai menu Material LT, lainnya ${CTL_LT_DEF} hari. ${nf.format(rows.length)} material.${(CTL.soErr || []).length ? ` <span class="pl-bad">${esc(CTL.soErr.join('; '))}</span>` : ''}`;
-    $('ctlRows').innerHTML = rows.slice(0, 600).map((r, i) => `<tr class="row" data-ci="${i}">
+    const cnt = {}; base.forEach((r) => { cnt[r.st] = (cnt[r.st] || 0) + 1; });
+    $('ctlKpi').innerHTML = ['late', 'now', 'soon', 'ok'].map((s2) => `<button type="button" class="ctl-kpi ${CTL_ST[s2][1]}${CTL.st === s2 ? ' is-on' : ''}" data-ctlst="${s2}" aria-pressed="${CTL.st === s2}"><b>${nf.format(cnt[s2] || 0)}</b><span>${CTL_ST[s2][0]}</span></button>`).join('')
+      + (CTL.st ? '<button type="button" class="btn-link" data-ctlst="">Tampilkan semua status</button>' : '');
+    document.querySelectorAll('#ctlView [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === CTL.view)));
+    const F = {
+      n: (v) => (Math.abs(v) > 1e-9 ? fq(v) : '<span class="muted">–</span>'),
+      neg: (v) => (Math.abs(v) > 1e-9 ? '−' + fq(v) : '<span class="muted">–</span>'),
+      pos: (v) => (Math.abs(v) > 1e-9 ? '+' + fq(v) : '<span class="muted">–</span>'),
+      dt: (d) => (d ? esc(fmtDate(d)) : '<span class="muted">–</span>'),
+      st: (s2) => (s2 ? `<span class="ctl-b ${CTL_ST[s2][1]}">${CTL_ST[s2][0]}</span>` : ''),
+      q: (p, f) => (p.q > 0 ? fq(p.q) + (p.fromOld ? `<small class="pj-sub is-in">dari pengganti ${esc([...p.fromOld.keys()].join(', '))}</small>` : '') : `<span class="muted">${f ? '–' : 'No SO'}</span>`),
+      doi: (p) => (p.q > 0 ? `${p.doi <= 0 ? '<b class="pl-bad">0</b>' : `<b>${nf.format(Math.round(p.doi * 10) / 10)}</b>`} <small class="muted ctl-in">bln</small>` : ''),
+    };
+    const short = CTL.view === 'short';
+    const groups = CTL_COLS.map((g) => ({ g: g.g, c: g.c.filter((c) => !short || c.v) })).filter((g) => g.c.length);
+    const arrow = (c) => (c.sort ? `<span class="ctl-ar">${CTL.sort.k === c.sort ? (CTL.sort.dir > 0 ? '▲' : '▼') : '↕'}</span>` : '');
+    $('ctlHead').innerHTML = `<tr><th class="pl-sticky pl-c1 ctl-s${CTL.sort.k === 'code' ? ' is-sort' : ''}" rowspan="2" data-sort="code">Material ${arrow({ sort: 'code' })}</th>${groups.map((g) => `<th colspan="${g.c.length}" class="ctl-gh m-start">${esc(g.g)}</th>`).join('')}</tr>
+      <tr>${groups.map((g) => g.c.map((c, i) => `<th class="${c.num ? 'num ' : ''}${i === 0 ? 'm-start ' : ''}${c.sort ? 'ctl-s' : ''}${c.sort && CTL.sort.k === c.sort ? ' is-sort' : ''}"${c.sort ? ` data-sort="${c.sort}" title="Klik untuk urutkan"` : ''}>${c.h}${arrow(c)}</th>`).join('')).join('')}</tr>`;
+    $('ctlInfo').innerHTML = `Per tanggal aktif <b>${esc(fmtDate(R.tgl))}</b> · bulan aktif <b>${esc(monLabel(R.cur))}</b> (s/d ${esc(fmtDate(R.endCur))}) · stok upload ${esc(fmtDate(R.B.d0))} · data PO ${esc((state.lastUpload && (state.lastUpload.detTime || state.lastUpload.time)) || '–')}. Rata-rata Sell In ${esc(monLabel(CTL.from))} – ${esc(monLabel(CTL.to))} (${R.ms.length} bulan)${CTL.lastSo ? `, SO terakhir ${esc(fmtDate(CTL.lastSo))}` : ''}. Forecast ${esc(monLabel(CTL.fm))}. Lead time: LT Panjang sesuai menu Material LT, lainnya ${CTL_LT_DEF} hari. <b>${nf.format(rows.length)}</b> material ditampilkan.${(CTL.soErr || []).length ? ` <span class="pl-bad">${esc(CTL.soErr.join('; '))}</span>` : ''}`;
+    $('ctlRows').innerHTML = rows.slice(0, 600).map((r, i) => `<tr class="row ctl-r-${r.st}" data-ci="${i}" tabindex="0">
       <td class="pl-sticky pl-c1"><b class="mono">${esc(r.code)}</b> <span class="pj-uom">${esc(r.uom)}</span>${r.LT.lt ? '<span class="ctl-lt">LT Panjang</span>' : ''}<small>${esc(r.name)}</small>${subBadge(r.code, r.d.subIn, r.d.subOut, fq)}</td>
-      <td class="num">${fq3(r.awal)}</td><td class="num">${r.moPast ? '−' + fq(r.moPast) : fq3(0)}</td><td class="num">${r.inc ? '+' + fq(r.inc) : fq3(0)}</td><td class="num">${r.addPast ? '−' + fq(r.addPast) : fq3(0)}${r.koreksi ? `<small>koreksi ${r.koreksi > 0 ? '+' : ''}${fq(r.koreksi)}</small>` : ''}</td>
-      <td class="num ctl-stk"><b>${fq(r.stokT)}</b></td>
-      <td class="num">${r.gantung ? '−' + fq(r.gantung) : fq3(0)}</td><td class="num">${r.moFut ? '−' + fq(r.moFut) : fq3(0)}</td><td class="num">${r.planCur ? '−' + fq(r.planCur) : fq3(0)}</td><td class="num">${r.addFut ? '−' + fq(r.addFut) : fq3(0)}</td>
-      <td class="num">${r.ospo ? '+' + fq(r.ospo) : fq3(0)}${r.poLate + r.poNone > 1e-9 ? `<small class="ctl-warn" title="Telat ${fq(r.poLate)} · tanpa jadwal ${fq(r.poNone)} — belum tentu datang">⚠ ${fq(r.poLate + r.poNone)} telat/tanpa jadwal</small>` : ''}</td>
-      <td class="num ctl-sisa"><b class="${r.sisa < -1e-9 ? 'pl-bad' : ''}">${fq(r.sisa)}</b></td>
-      <td class="m-start">${r.pP.habis ? `habis ${dt(r.pP.habis)}` : '<span class="muted">cukup</span>'}${r.pP.habis ? `<small>batas ${dt(r.pP.batas)}</small>` : ''}${r.pP.habis ? stB(r.pP.st) : ''}</td>
-      ${pc(r.pS, 's')}${pc(r.pF, 'f')}
-      <td class="num m-start">${r.LT.lt ? `${nf.format(r.LT.bln)} bln` : `${r.LT.d} hr`}</td><td>${stB(r.st)}</td></tr>`).join('') || '<tr class="empty"><td colspan="25">Tidak ada material yang cocok.</td></tr>';
+      ${groups.map((g) => g.c.map((c, j) => `<td class="${c.num ? 'num ' : ''}${j === 0 ? 'm-start ' : ''}${c.cls || ''}">${c.f(r, F)}</td>`).join('')).join('')}</tr>`).join('')
+      || `<tr class="empty"><td colspan="30">Tidak ada material yang cocok dengan filter. <button type="button" class="btn-link" id="ctlReset">Hapus semua filter</button></td></tr>`;
     $('ctlMore').textContent = rows.length > 600 ? `Menampilkan 600 dari ${nf.format(rows.length)} material — persempit dengan pencarian / filter.` : '';
   }
   function ctlDetail(r) {
@@ -8355,8 +8405,14 @@
     $('ctlFrom').addEventListener('change', () => { CTL.from = $('ctlFrom').value; if (CTL.from > CTL.to) { CTL.to = CTL.from; $('ctlTo').value = CTL.to; } rp(); });
     $('ctlTo').addEventListener('change', () => { CTL.to = $('ctlTo').value; if (CTL.to < CTL.from) { CTL.from = CTL.to; $('ctlFrom').value = CTL.from; } rp(); });
     $('ctlFm').addEventListener('change', () => { CTL.fm = $('ctlFm').value; rp(); });
-    $('ctlKpi').addEventListener('click', (e) => { const b = e.target.closest('[data-ctlst]'); if (!b) return; CTL.st = CTL.st === b.dataset.ctlst ? '' : b.dataset.ctlst; rp(); });
+    $('ctlKpi').addEventListener('click', (e) => { const b = e.target.closest('[data-ctlst]'); if (!b) return; CTL.st = !b.dataset.ctlst || CTL.st === b.dataset.ctlst ? '' : b.dataset.ctlst; rp(); });
+    $('ctlKat').addEventListener('change', () => { CTL.kat = $('ctlKat').value; rp(); });
+    [['ctlLtOnly', 'ltOnly'], ['ctlPoWarn', 'poWarn'], ['ctlSubOnly', 'subOnly']].forEach(([id, k]) => $(id).addEventListener('change', () => { CTL[k] = $(id).checked; rp(); }));
+    $('ctlView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; CTL.view = b.dataset.v; rp(); const w = $('ctlTable').closest('.table-wrap'); if (w) w.scrollLeft = 0; });
+    $('ctlHead').addEventListener('click', (e) => { const th = e.target.closest('[data-sort]'); if (!th) return; const k = th.dataset.sort; CTL.sort = CTL.sort.k === k ? { k, dir: -CTL.sort.dir } : { k, dir: ['ospo', 'stokT', 'sq', 'fq', 'lt'].includes(k) ? -1 : 1 }; rp(); });
+    $('view-pr-control').addEventListener('click', (e) => { if (e.target.id !== 'ctlReset') return; Object.assign(CTL, { q: '', grp: '', kat: '', st: '', ltOnly: false, poWarn: false, subOnly: false }); $('ctlQ').value = ''; $('ctlGrp').value = ''; ['ctlLtOnly', 'ctlPoWarn', 'ctlSubOnly'].forEach((id) => { $(id).checked = false; }); rp(); });
     $('ctlRows').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
+    $('ctlRows').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const tr = e.target.closest('tr[data-ci]'); if (tr) ctlDetail(CTL.vis[Number(tr.dataset.ci)]); });
     $('ctlXls').addEventListener('click', ctlExport);
     $('ctlGab').addEventListener('click', ctlGabungDialog);
   }
