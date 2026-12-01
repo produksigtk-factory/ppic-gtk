@@ -174,6 +174,7 @@
     'prlt/form':         { view: 'view-pr-form',           crumb: 'Purchase Request',          title: 'Formulir PR',     actions: 'po' },
     'prlt/material':     { view: 'view-prlt-mat',          crumb: 'Purchase Request',          title: 'Material LT & Saran Buka PO', actions: 'po' },
     'pr/control':        { view: 'view-pr-control',        crumb: 'Purchase Request',          title: 'Control Material', actions: 'po' },
+    'mrp/review':        { view: 'view-mrp-review',        crumb: 'MRP',                       title: 'Review Permintaan', actions: 'po' },
     'pr/perlu':          { view: 'view-pr-perlu',          crumb: 'Purchase Request',          title: 'Perlu Buka PO', actions: 'po' },
     'info/glosarium':    { view: 'view-info-glosarium',    crumb: 'Bantuan & Sistem',          title: 'Glosarium',       actions: '' },
     'info/kapasitas':    { view: 'view-info-kapasitas',    crumb: 'Bantuan & Sistem',          title: 'Kapasitas Google Sheet', actions: '' },
@@ -229,6 +230,7 @@
     if (key === 'prlt/rekap' || key === 'prlt/form') { location.replace(key === 'prlt/rekap' ? '#/pr/rekap' : '#/pr/form'); return; }
     if (key === 'pr/control') renderCtl();
     if (key === 'pr/perlu') renderPerlu();
+    if (key === 'mrp/review') renderRv();
     if (key === 'pr/form' || key === 'pr/rekap' || key === 'prlt/form' || key === 'prlt/rekap') { if (PRF.mode !== PRM()) { PRF.kode = ''; PRF.mode = PRM(); } prApplyMode(); }
     if (key === 'pr/form' || key === 'prlt/form') prEnter();
     if (key === 'pr/rekap' || key === 'prlt/rekap') renderPrRekap();
@@ -8285,6 +8287,134 @@
       : `<tr><td colspan="11" class="muted">${R.rows.length ? 'Tidak ada yang cocok dengan filter.' : 'Tidak ada material yang perlu dibuka PO saat ini.'}</td></tr>`;
     prbPaintBtns();
   }
+  /* ---------- Review Permintaan (kalkulator, tidak menyimpan apa pun) ----------
+   * Aman diberikan = saldo TERENDAH s/d akhir bulan berjalan dari: Stok terkini − tanggungan per week
+   * (MO Plotting Harian bertanggal + MO belum bertanggal + sisa plan tanpa MO + ADD/FOH/RS terjadwal). PO yang akan datang TIDAK dihitung (hanya info). */
+  const RV = { rows: [], R: null, txt: '', who: '' };
+  const rvUnit = (u) => { const x = String(u || '').toLowerCase().replace(/[^a-z]/g, ''); if (['kg', 'kgs', 'kilo', 'kilogram'].includes(x)) return 'kg'; if (['g', 'gr', 'grm', 'gram', 'grams', 'gramm'].includes(x)) return 'g';
+    if (['l', 'lt', 'ltr', 'liter', 'litre'].includes(x)) return 'l'; if (x === 'ml') return 'ml'; if (['pcs', 'pc', 'buah', 'unit', 'ea', 'roll', 'lembar', 'sheet'].includes(x)) return 'pcs'; return x; };
+  const RV_F = { kg: ['m', 1000], g: ['m', 1], l: ['v', 1000], ml: ['v', 1] };
+  const rvConv = (q, from, to) => { const a = rvUnit(from), b = rvUnit(to); if (!a || a === b) return q; const A = RV_F[a], Bx = RV_F[b]; if (!A || !Bx || A[0] !== Bx[0]) return null; return (q * A[1]) / Bx[1]; };
+  const rvNum = (t) => { t = String(t || '').trim(); if (!t) return NaN; if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); return Number(t); };
+  const RV_UN = 'kg|kilogram|gram|grams|gr|g|ml|liter|litre|ltr|lt|l|pcs|pc|buah|unit|roll|lembar';
+  function rvParse(text) {
+    const out = [];
+    String(text || '').split(/\r?\n/).forEach((line) => {
+      const ln = line.trim(); if (!ln || /kode/i.test(ln) && /nama|jumlah/i.test(ln)) return;
+      const tk = ln.split(/\t+|\s+/).filter(Boolean);
+      let code = tk.find((t) => MRP.master.has(t));
+      if (!code) { const k0 = /^\d{1,3}\.?$/.test(tk[0] || '') && tk.length > 1 ? 1 : 0; code = tk[k0] || ''; }
+      const re = new RegExp(`(\\d+(?:[.,]\\d+)*)\\s*(${RV_UN})\\b`, 'gi'); let m, last = null;
+      while ((m = re.exec(ln))) { if (m[1] !== code) last = m; }
+      let qty = '', unit = '';
+      if (last) { qty = String(rvNum(last[1])); unit = rvUnit(last[2]); }
+      else { const nums = tk.filter((t, i) => t !== code && i > 0 && /^\d+(?:[.,]\d+)*$/.test(t)); if (nums.length) qty = String(rvNum(nums[nums.length - 1])); }
+      if (code) out.push({ code, qty, unit });
+    });
+    return out;
+  }
+  function rvCalc() {
+    const B = stkBase(), cur = B.cur, endCur = ctlEndOf(cur), used = new Map(), R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
+    const rows = RV.rows.map((r) => {
+      const code = String(r.code || '').trim(), m = MRP.master.get(code);
+      const o = { ...r, code, name: m ? m.name : '', uom: m ? m.uom || '' : '' };
+      if (!code) return { ...o, st: 'empty' };
+      if (!m) return { ...o, st: 'unk' };
+      const q = rvNum(r.qty);
+      if (!(q > 0)) return { ...o, st: 'qty' };
+      const rq = rvConv(q, r.unit || o.uom, o.uom);
+      if (rq === null) return { ...o, st: 'unit' };
+      const c = prCalc(code, 'all', [], { pool: true }); if (!c) return { ...o, st: 'unk' };
+      const W = c.cols.filter((x) => x.d <= endCur);
+      let run = c.stok, min = c.stok, minAt = '', tang = 0; const wk = [];
+      W.forEach((x) => { const t = (x.need || 0) + (x.add || 0); tang += t; run -= t; if (run < min - 1e-9) { min = run; minAt = x.l; } wk.push({ l: x.l, d: x.d, de: x.de, need: x.need, add: x.add, sal: R3(run), po: x.poS }); });
+      const u0 = used.get(code) || 0, aman = R3(Math.max(0, min - u0)), rqR = R3(rq);
+      let st; if (tang < 1e-9 && rqR <= Math.max(0, c.stok - u0) + 1e-9) st = 'free'; else if (rqR <= aman + 1e-9) st = 'ok'; else if (aman > 1e-9) st = 'part'; else st = tang < 1e-9 ? 'kosong' : 'no';
+      const beri = st === 'ok' || st === 'free' ? rqR : aman; used.set(code, u0 + beri);
+      const poM = R3(W.reduce((t, x) => t + (x.poS || 0), 0));
+      return { ...o, st, rq: rqR, stok: c.stok, tang: R3(tang), min: R3(min), minAt, aman, beri: R3(beri), sisa: R3(min - u0 - beri), wk, poM, poLN: R3(c.poLate + c.poNone), late: c.late || [], c, B, prev: R3(u0) };
+    });
+    return { rows, today: B.today, cur, endCur, B };
+  }
+  const RV_ST = { ok: ['Bisa diberikan', 'ctl-ok'], free: ['Bisa (tidak ada tanggungan)', 'ctl-ok'], part: ['Bisa sebagian', 'ctl-soon'], no: ['Tidak disarankan', 'ctl-late'], kosong: ['Stok tidak cukup', 'ctl-late'],
+    unk: ['Kode tidak dikenal', 'ctl-exp'], unit: ['Satuan tidak cocok', 'ctl-exp'], qty: ['Isi jumlah', 'ctl-exp'], empty: ['', ''] };
+  const rvFq = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
+  const rvInU = (r, v) => { if (!r.unit || rvUnit(r.unit) === rvUnit(r.uom)) return ''; const x = rvConv(v, r.uom, r.unit); return x === null ? '' : ` <small class="muted">(${rvFq(x)} ${rvUnit(r.unit) === 'g' ? 'gram' : esc(r.unit)})</small>`; };
+  async function renderRv() {
+    const box = $('rvRows'); if (!box) return;
+    $('rvLoad').hidden = false; $('rvLoad').textContent = 'Memuat data MRP dan PO…';
+    if (!(await mrpReady())) { $('rvLoad').textContent = 'Data MRP tidak bisa dimuat.'; return; }
+    if (state.routeKey !== 'mrp/review') return;
+    $('rvLoad').hidden = true;
+    if (!RV.rows.length) RV.rows = [{ code: '', qty: '', unit: '' }];
+    if (!$('rvCodes').children.length) $('rvCodes').innerHTML = [...MRP.master].map(([c, m]) => `<option value="${esc(c)}">${esc(m.name || '')}</option>`).join('');
+    paintRv(true);
+  }
+  function paintRv(full) {
+    const R = RV.R = rvCalc(); RV.rowsRef = state.rows;
+    $('rvHow').innerHTML = `Stok terkini per <b>${esc(fmtDate(R.today))}</b> · tanggungan produksi s/d <b>${esc(fmtDate(R.endCur))}</b> (akhir ${esc(monLabel(R.cur))}) · PO yang akan datang tidak dihitung, hanya info.`;
+    const cnt = {}; R.rows.forEach((r) => { if (r.st !== 'empty') cnt[r.st] = (cnt[r.st] || 0) + 1; });
+    $('rvKpi').innerHTML = ['ok', 'free', 'part', 'no'].concat(['kosong', 'unk', 'unit', 'qty'].filter((k) => cnt[k])).map((k) => `<span class="ctl-kpi ${RV_ST[k][1]}"><b>${cnt[k] || 0}</b><span>${RV_ST[k][0]}</span></span>`).join('');
+    const res = (r) => {
+      if (r.st === 'empty') return '<td colspan="5"></td>';
+      if (['unk', 'unit', 'qty'].includes(r.st)) return `<td colspan="4" class="muted">${r.st === 'unk' ? 'Kode tidak ada di Daftar Material — cek ke peminta.' : r.st === 'unit' ? `Satuan permintaan tidak bisa diubah ke ${esc(r.uom || '-')}.` : 'Isi jumlah yang diminta.'}</td><td><span class="ctl-b ${RV_ST[r.st][1]}">${RV_ST[r.st][0]}</span></td>`;
+      return `<td class="num rv-c" data-rv="stok">${rvFq(r.rq)} <span class="muted">${esc(r.uom)}</span></td>
+        <td class="num rv-c" data-rv="stok">${rvFq(r.stok)}</td>
+        <td class="num rv-c" data-rv="tang">${r.tang > 1e-9 ? rvFq(r.tang) : '–'}</td>
+        <td class="num rv-c" data-rv="tang"><b class="${r.aman < r.rq - 1e-9 ? 'pl-bad' : ''}">${rvFq(r.st === 'free' ? Math.max(0, r.stok - r.prev) : r.aman)}</b>${rvInU(r, r.st === 'free' ? Math.max(0, r.stok - r.prev) : r.aman)}${r.prev > 1e-9 ? `<small>setelah baris lain ${rvFq(r.prev)}</small>` : ''}</td>
+        <td class="rv-c" data-rv="tang"><span class="ctl-b ${RV_ST[r.st][1]}">${RV_ST[r.st][0]}</span>${r.st === 'part' ? `<small>saran ${rvFq(r.beri)} ${esc(r.uom)}</small>` : ''}${r.poM > 1e-9 || r.poLN > 1e-9 ? `<small class="muted">info PO: ${r.poM > 1e-9 ? `${rvFq(r.poM)} terjadwal bulan ini` : ''}${r.poM > 1e-9 && r.poLN > 1e-9 ? ' · ' : ''}${r.poLN > 1e-9 ? `${rvFq(r.poLN)} telat/tanpa jadwal` : ''}</small>` : ''}</td>`;
+    };
+    const row = (r, i) => `<tr data-i="${i}"><td class="num">${i + 1}</td>
+      <td><input data-k="code" list="rvCodes" value="${esc(r.code)}" autocomplete="off" aria-label="Kode baris ${i + 1}" placeholder="Kode"></td>
+      <td class="rv-nm">${esc(r.name || '')}</td>
+      <td class="rv-q"><input data-k="qty" value="${esc(r.qty)}" inputmode="decimal" aria-label="Jumlah baris ${i + 1}"><select data-k="unit" aria-label="Satuan baris ${i + 1}">${['', 'kg', 'g', 'l', 'ml', 'pcs'].map((u) => `<option value="${u}"${rvUnit(r.unit) === u ? ' selected' : ''}>${u ? (u === 'g' ? 'gram' : u) : `UoM${r.uom ? ` (${esc(r.uom)})` : ''}`}</option>`).join('')}</select></td>
+      <td class="rv-res" hidden></td>${res(r)}
+      <td><button type="button" class="btn-link danger" data-rm="${i}" title="Hapus baris">×</button></td></tr>`;
+    if (full) $('rvRows').innerHTML = R.rows.map(row).join('');
+    else {
+      const ae = document.activeElement, k = ae && ae.dataset ? ae.dataset.k : '', ai = ae && ae.closest && ae.closest('#rvRows tr') ? ae.closest('tr').dataset.i : null;
+      const s0 = k && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
+      R.rows.forEach((r, i) => { const tr = $('rvRows').querySelector(`tr[data-i="${i}"]`); if (!tr) return; const tmp = document.createElement('tbody'); tmp.innerHTML = row(r, i); tr.replaceWith(tmp.firstElementChild); });
+      if (k && ai != null) { const x = $('rvRows').querySelector(`tr[data-i="${ai}"] [data-k="${k}"]`); if (x) { x.focus(); if (s0 && x.setSelectionRange) try { x.setSelectionRange(s0[0], s0[1]); } catch (e) { /* select */ } } }
+    }
+  }
+  function rvDetail(r) {
+    const u = esc(r.uom), nm = (sku) => esc(String(((P.skus.get(sku) || MRP.master.get(sku) || {}).name) || '').slice(0, 50));
+    const mm = r.B.M.get(r.code), uses = [];
+    if (mm && mm.skuW) mm.skuW.forEach((a, sku) => { const q = r.c.cols.reduce((t, x, i) => t + (x.d <= RV.R.endCur ? a[i] || 0 : 0), 0); if (q > 1e-9) uses.push([sku, q]); });
+    uses.sort((a, b) => b[1] - a[1]);
+    openDialog({ title: `${r.code} · ${r.name}`, ok: 'Tutup', cancel: false, wide: 'x', onSubmit: async () => '',
+      body: `<p class="dlg-lead">Stok terkini <b>${rvFq(r.stok)} ${u}</b> (per ${esc(fmtDate(RV.R.today))}: stok ${esc(fmtDate(r.c.stokDate))} ${rvFq(r.c.awal)}${r.c.koreksi ? ` + koreksi ${rvFq(r.c.koreksi)}` : ''}${r.c.gantung ? ` − gantung ${rvFq(r.c.gantung)}` : ''} + incoming ${rvFq(r.c.incPast)} − pemakaian MO ${rvFq(r.c.pakaiPast)} − ADD/FOH/RS ${rvFq(r.c.addPast)}).</p>
+        <table class="po-table pl-mini"><thead><tr><th>Week</th><th>Tanggal</th><th class="num">− Tanggungan (MO + sisa plan)</th><th class="num">− ADD/FOH/RS</th><th class="num">Saldo (tanpa PO)</th><th class="num">Info: PO terjadwal</th></tr></thead><tbody>
+        ${r.wk.map((x) => `<tr><td>${esc(x.l)}</td><td>${esc(fmtDate(x.d))} – ${esc(fmtDate(x.de))}</td><td class="num">${rvFq(x.need)}</td><td class="num">${x.add ? rvFq(x.add) : '–'}</td><td class="num"><b class="${x.sal < -1e-9 ? 'pl-bad' : ''}">${rvFq(x.sal)}</b></td><td class="num muted">${x.po ? rvFq(x.po) : '–'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Tidak ada week tersisa di bulan ini.</td></tr>'}
+        </tbody></table>
+        <p><b>Aman diberikan = saldo terendah ${rvFq(r.min)} ${u}</b>${r.minAt ? ` (di ${esc(r.minAt)})` : ' (stok terkini, belum ada tanggungan)'}${r.prev > 1e-9 ? ` − ${rvFq(r.prev)} sudah dipakai baris lain dengan kode sama` : ''} = <b>${rvFq(r.st === 'free' ? Math.max(0, r.stok - r.prev) : r.aman)} ${u}</b>. Diminta ${rvFq(r.rq)} ${u}. Saldo terendah dipakai (bukan saldo akhir bulan) supaya produksi di week mana pun tidak kekurangan.</p>
+        ${uses.length ? `<h3 class="pj-h">Dipakai oleh (s/d akhir bulan)</h3><table class="po-table pl-mini"><thead><tr><th>SKU</th><th>Nama</th><th class="num">Pemakaian</th></tr></thead><tbody>${uses.slice(0, 12).map(([s, q]) => `<tr><td>${esc(s)}</td><td>${nm(s)}</td><td class="num">${rvFq(q)}</td></tr>`).join('')}</tbody></table>${uses.length > 12 ? `<p class="muted">+${uses.length - 12} SKU lain.</p>` : ''}` : '<p class="muted">Tidak ada MO / plan yang memakai material ini sampai akhir bulan.</p>'}
+        ${r.poLN > 1e-9 ? `<p class="muted">Info: PO telat / tanpa jadwal ${rvFq(r.poLN)} ${u} — tidak dihitung.</p>` : ''}` });
+  }
+  if ($('rvRows')) {
+    $('rvRead').addEventListener('click', () => {
+      const L = rvParse($('rvPaste').value); if (!L.length) { toast('Tidak ada baris yang terbaca. Pastikan tiap baris berisi kode dan jumlah.'); return; }
+      RV.rows = RV.rows.filter((r) => String(r.code || '').trim()).concat(L); paintRv(true); toast(`${L.length} baris dibaca.`);
+    });
+    $('rvClear').addEventListener('click', () => { RV.rows = [{ code: '', qty: '', unit: '' }]; $('rvPaste').value = ''; paintRv(true); });
+    $('rvAdd').addEventListener('click', () => { RV.rows.push({ code: '', qty: '', unit: '' }); paintRv(true); const x = $('rvRows').querySelector(`tr[data-i="${RV.rows.length - 1}"] [data-k=code]`); if (x) x.focus(); });
+    let rvT = 0;
+    $('rvRows').addEventListener('input', (e) => { const inp = e.target.closest('[data-k]'); if (!inp) return; const i = Number(inp.closest('tr').dataset.i); RV.rows[i][inp.dataset.k] = inp.value; clearTimeout(rvT); rvT = setTimeout(() => paintRv(false), 250); });
+    $('rvRows').addEventListener('change', (e) => { const inp = e.target.closest('select[data-k]'); if (!inp) return; RV.rows[Number(inp.closest('tr').dataset.i)].unit = inp.value; paintRv(false); });
+    $('rvRows').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rm]'); if (b) { RV.rows.splice(Number(b.dataset.rm), 1); if (!RV.rows.length) RV.rows.push({ code: '', qty: '', unit: '' }); paintRv(true); return; }
+      const td = e.target.closest('[data-rv]'); if (!td || !RV.R) return; const r = RV.R.rows[Number(td.closest('tr').dataset.i)]; if (r && r.c) rvDetail(r);
+    });
+    $('rvCopy').addEventListener('click', async () => {
+      const R = RV.R; if (!R) return; const L = R.rows.filter((r) => r.st !== 'empty');
+      const head = ['No', 'Kode', 'Nama material', 'Diminta', 'Aman diberikan', 'Status'];
+      const lines = L.map((r, i) => [i + 1, r.code, r.name, `${r.qty} ${r.unit || r.uom}`.trim(), r.c ? `${rvFq(r.st === 'free' ? Math.max(0, r.stok - r.prev) : r.aman)} ${r.uom}` : '', RV_ST[r.st][0] + (r.st === 'part' ? ` (saran ${rvFq(r.beri)} ${r.uom})` : '')]);
+      const who = $('rvWho').value.trim();
+      const text = [`Review permintaan${who ? ` — ${who}` : ''} · per ${fmtDate(R.today)} (tanggungan s/d ${fmtDate(R.endCur)})`, head.join('\t'), ...lines.map((x) => x.join('\t'))].join('\n');
+      try { await navigator.clipboard.writeText(text); toast('Hasil review disalin. Tempel di Excel / WhatsApp / email.'); } catch (e) { toast('Tidak bisa menyalin otomatis di browser ini.'); }
+    });
+  }
   if ($('pboRows')) {
     $('pboQ').addEventListener('input', (e) => { PL.q = e.target.value.trim(); paintPerlu(); });
     $('pboGrp').addEventListener('change', (e) => { PL.grp = e.target.value; paintPerlu(); });
@@ -10248,6 +10378,7 @@
   function renderPrViews() { if (state.routeKey === 'pr/rekap' || state.routeKey === 'prlt/rekap') renderPrRekap(); if (state.routeKey === 'pr/form' || state.routeKey === 'prlt/form') prEnter(); if (state.routeKey === 'pr/pengganti') renderSubs(); if (state.routeKey === 'prlt/material') renderLtMat();
     // data PO baru masuk sesudah halaman dihitung → hitung ulang (OS PO / PR dalam proses)
     if (state.routeKey === 'pr/perlu' && PL.R && PL.rowsRef !== state.rows) renderPerlu();
+    if (state.routeKey === 'mrp/review' && RV.R && RV.rowsRef !== state.rows) paintRv(true);
     if (state.routeKey === 'pr/control' && CTL.rowsRef && CTL.rowsRef !== state.rows) renderCtl(); }
 
   // Salin gambar (canvas) ke clipboard sebagai PNG. cvP: Promise<canvas>. Dipanggil langsung dari klik (izin clipboard).

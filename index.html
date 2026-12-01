@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=ca8f6bcf">
+<link rel="stylesheet" href="style.css?v=66c046f4">
 </head>
 <body>
 <div class="shell">
@@ -34,6 +34,7 @@
           <a class="menu-item sub" href="#/mrp/kalender" data-route="mrp/kalender">Kalender Produksi</a>
           <a class="menu-item sub" href="#/mrp/kebutuhan" data-route="mrp/kebutuhan">Kebutuhan Material</a>
           <a class="menu-item sub" href="#/mrp/proyeksi" data-route="mrp/proyeksi">Proyeksi Stok</a>
+          <a class="menu-item sub" href="#/mrp/review" data-route="mrp/review">Review Permintaan</a>
           <a class="menu-item sub" href="#/mrp/suggest" data-route="mrp/suggest">Suggest Produksi</a>
           <a class="menu-item sub" href="#/mrp/sku" data-route="mrp/sku">Parameter SKU</a>
           <a class="menu-item sub" href="#/mrp/rakitan" data-route="mrp/rakitan">BoM Banded/2in1/KIT</a>
@@ -1324,6 +1325,25 @@
         <p class="muted" id="ctlMore"></p>
         <p class="hint"><b>Sisa</b> = Stok Terkini − Stok Gantung − MO belum lewat − sisa plan bulan aktif tanpa MO − ADD/FOH/RS mendatang + OS PO (semua PO terbuka; ⚠ = telat / tanpa jadwal, belum tentu datang). <b>DOI</b> (bulan) = Sisa ÷ kebutuhan per bulan. <b>Habis</b> = akhir bulan aktif + DOI × 30 hari (Sisa dihitung sesudah produksi bulan aktif). <b>Batas buka PO</b> = Habis − lead time 21 hari. Material yang terdaftar di LT Panjang tidak ditampilkan di sini (dihitung di menu Material LT &amp; Saran PO). Status: <span class="ctl-b ctl-late">Terlambat</span> batas sudah lewat · <span class="ctl-b ctl-now">Segera buka PO</span> ≤ 7 hari · <span class="ctl-b ctl-soon">Siapkan PO</span> ≤ 30 hari · <span class="ctl-b ctl-ok">Aman</span> · <span class="ctl-b ctl-pr">Sudah di-PR</span> = kekurangannya tertutup PR aktif yang belum masuk OS PO (kolom PR dalam proses, tidak menambah Sisa) · <span class="ctl-b ctl-exp">Percepat PO</span> = di bulan aktif stok habis sebelum PO datang, padahal OS PO cukup → follow up / tarik jadwal PO, bukan buka PO baru. Sell In: SO Banded/2in1/KIT dipecah ke SKU isinya (Hair Mask di Banded gratis, tidak dihitung) + PM "Ya digunakan". Material pengganti: kebutuhan SKU yang berganti dihitung di material baru. Klik baris untuk rincian per SKU.</p>
       </section>
+      <section id="view-mrp-review" class="view" hidden>
+        <p class="ctl-how" id="rvHow"></p>
+        <p class="lead" id="rvLoad" hidden></p>
+        <div class="rv-in">
+          <label class="field"><span>Tempel daftar permintaan (salin dari dokumen / Excel: kode + jumlah + satuan per baris)</span><textarea id="rvPaste" rows="4" placeholder="1  14001  Alkohol teknis  2 kg&#10;2  14040  Gliserin  1 kg&#10;3  14209  Fresh ocean  50 gram"></textarea></label>
+          <div class="rv-side">
+            <label class="field"><span>Peminta / keterangan (untuk hasil salinan)</span><input id="rvWho" placeholder="mis. RND — Trial"></label>
+            <div class="rv-btns"><button class="btn btn-sm" id="rvRead" type="button">Baca daftar</button><button class="btn btn-ghost btn-sm" id="rvClear" type="button">Kosongkan</button></div>
+          </div>
+        </div>
+        <div class="ctl-kpis" id="rvKpi"></div>
+        <div class="table-wrap"><table class="po-table rv-table">
+          <thead><tr><th class="num">No</th><th>Kode</th><th>Nama material</th><th>Diminta</th><th hidden></th><th class="num">Diminta (UoM)</th><th class="num">Stok terkini</th><th class="num">Tanggungan s/d akhir bulan</th><th class="num">Aman diberikan</th><th>Status</th><th></th></tr></thead>
+          <tbody id="rvRows"></tbody>
+        </table></div>
+        <datalist id="rvCodes"></datalist>
+        <div class="rv-btns"><button class="btn btn-ghost btn-sm" id="rvAdd" type="button">Tambah baris</button><button class="btn btn-ghost btn-sm" id="rvCopy" type="button">Salin hasil</button></div>
+        <p class="hint">Hanya kalkulator: tidak ada yang disimpan dan stok tidak berkurang. <b>Tanggungan</b> = MO Plotting Harian (bertanggal maupun belum) + sisa plan yang belum ada MO-nya + ADD/FOH/RS terjadwal, dari besok s/d akhir bulan berjalan — sama dengan Proyeksi Stok / Perlu Buka PO. <b>Aman diberikan</b> = saldo <b>terendah</b> (Stok terkini − tanggungan per week) sepanjang sisa bulan, bukan saldo akhir, supaya produksi di week mana pun tidak kekurangan. PO yang akan datang tidak dihitung (hanya info). Kode yang sama di beberapa baris dihitung bergantian. Satuan gram/kg dan ml/L dikonversi otomatis ke UoM material. Klik angka untuk melihat rinciannya.</p>
+      </section>
       <section id="view-pr-perlu" class="view" hidden>
         <p class="calc-flag" data-calc-flag hidden></p>
         <div class="toolbar">
@@ -1442,7 +1462,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=74069c2d"></script>
+<script src="app.js?v=b409f826"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

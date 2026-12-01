@@ -2564,3 +2564,15 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .kfd-t th:nth-child(1) { width: 36px; } .kfd-t th:nth-child(2) { width: 150px; } .kfd-t th:nth-child(3) { width: 26%; }
 .kfd-t th:nth-child(4) { width: 100px; } .kfd-t th:nth-child(6) { width: 36px; }
 .kfd-t input { width: 100%; box-sizing: border-box; }
+
+/* Review Permintaan */
+.rv-in { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 12px; align-items: start; margin-bottom: 8px; }
+.rv-in textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.rv-side { display: flex; flex-direction: column; gap: 8px; }
+.rv-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.rv-table input[data-k=code] { width: 110px; }
+.rv-q { white-space: nowrap; }
+.rv-q input { width: 80px; } .rv-q select { margin-left: 4px; }
+.rv-table td small { display: block; }
+.rv-c { cursor: pointer; }
+@media (max-width: 760px) { .rv-in { grid-template-columns: 1fr; } }
