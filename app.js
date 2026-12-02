@@ -9853,14 +9853,17 @@
     const cur = B.today.slice(0, 7), months = [3, 2, 1].map((k) => addMonth(cur, -k));
     // kebutuhan hanya bulan berjalan + bulan depan (sama dengan Formulir PR)
     const nLim = (() => { const k = B.cols.findIndex((c) => c.bulan > addMonth(B.cur, 1)); return k < 0 ? B.cols.length : k; })();
-    const skuQ = (o, sku) => { const a = o.skuW && o.skuW.get(sku); return a ? a.slice(0, nLim).reduce((t, x) => t + (x || 0), 0) : o.sku.get(sku) || 0; };
+    // + pemakaian MO sejak tanggal stok s/d hari ini (sudah memotong Stok terkini, jadi ikut menjelaskan kekurangan)
+    const skuPast = (o, sku) => (o.mos || []).reduce((t, m) => t + (m.past && m.sku === sku ? m.q || 0 : 0), 0);
+    const skuQ = (o, sku) => { const a = o.skuW && o.skuW.get(sku); return (a ? a.slice(0, nLim).reduce((t, x) => t + (x || 0), 0) : o.sku.get(sku) || 0) + skuPast(o, sku); };
+    const skusOf = (o) => new Set([...o.sku.keys(), ...(o.mos || []).filter((m) => m.past && m.sku).map((m) => m.sku)]);
     // material pengganti: produk pemakai material lama ikut ditampilkan (ditandai BoM lama)
     const olds = subOldsOf(kode), part = subPartOf(kode), codes = [kode, ...olds.map((x) => x.lama)];
     const skuOk = (c, sku) => { if (c === kode) return !(part && part.skus.includes(sku)); const x = olds.find((y) => y.lama === c); return !x || !x.skus.length || x.skus.includes(sku); };
-    const tot = codes.reduce((t, c) => { const o = B.M.get(c); if (!o) return t; let v = 0; o.sku.forEach((q, sku) => { if (skuOk(c, sku)) v += skuQ(o, sku); }); return t + v; }, 0);
+    const tot = codes.reduce((t, c) => { const o = B.M.get(c); if (!o) return t; let v = 0; skusOf(o).forEach((sku) => { if (skuOk(c, sku)) v += skuQ(o, sku); }); return t + v; }, 0);
     const L = codes.flatMap((c) => matUsers(c).filter((u) => skuOk(c, u.sku)).map((u) => Object.assign({}, u, { mat: c })));
     // SKU dengan kebutuhan dari MO / plan yang BoM-nya beda dengan BoM aktif tetap dihitung kebutuhannya
-    if (codes.length > 1) codes.forEach((c) => { const o = B.M.get(c); if (o) o.sku.forEach((q, sku) => { if (skuOk(c, sku) && !L.some((u) => u.sku === sku)) { const k = P.skus.get(sku) || {}; L.push({ sku, name: k.name || (MRP.master.get(sku) || {}).name || sku, bom: 'BoM MO/plan', perTon: 0, perPcs: 0, mat: c }); } }); });
+    codes.forEach((c) => { const o = B.M.get(c); if (o) skusOf(o).forEach((sku) => { if (skuOk(c, sku) && !L.some((u) => u.sku === sku)) { const k = P.skus.get(sku) || {}; L.push({ sku, name: k.name || (MRP.master.get(sku) || {}).name || sku, bom: 'BoM MO/plan', perTon: 0, perPcs: 0, mat: c }); } }); });
     const rows = L.map((u) => {
       const mo = B.M.get(u.mat), need = mo ? skuQ(mo, u.sku) : 0;
       const sell = months.map((b) => (SI ? Math.round(SI.m.get(u.sku + '|' + b) || 0) : null));
@@ -9998,7 +10001,7 @@
         ${U.more ? `<p class="lp-empty">+${U.more} produk lain dengan Sell In lebih kecil tidak ditampilkan.</p>` : ''}${U.err ? `<p class="lp-empty">Sell In: ${esc(U.err)}</p>` : ''}</div>`;
     }).join('');
     const ms = months ? months.map(monLabel) : [];
-    const title = `<div class="pr-lamp-h"><b>Lampiran Penggunaan Material</b> · ${esc(g.kodePr)}${at ? ` · dihitung ${esc(at)}` : ''}</div><p class="lp-how">Produk yang memakai material ini menurut BoM aktif tiap SKU (termasuk lewat ekstrak/bulk). Kebutuhan = bagian produk itu dalam kebutuhan Lampiran Perhitungan. Sell In = DO Delivered CSL Personal Care + Beauty${ms.length ? ` (${esc(ms[0])} – ${esc(ms[ms.length - 1])})` : ''}, dalam pcs, 3 bulan penuh terakhir. Setara material = rata-rata Sell In × pemakaian material per pcs (BoM aktif), yaitu perkiraan material yang terpakai per bulan mengikuti kecepatan jual. Produk tanpa kebutuhan dan tanpa Sell In tidak ditampilkan. Baris abu-abu = tidak ada kebutuhan di rentang ini.</p>`;
+    const title = `<div class="pr-lamp-h"><b>Lampiran Penggunaan Material</b> · ${esc(g.kodePr)}${at ? ` · dihitung ${esc(at)}` : ''}</div><p class="lp-how">Produk yang memakai material ini menurut BoM aktif tiap SKU (termasuk lewat ekstrak/bulk). Kebutuhan = pemakaian MO sejak tanggal stok (sudah memotong Stok terkini) + bagian produk itu dalam kebutuhan ke depan Lampiran Perhitungan. Sell In = DO Delivered CSL Personal Care + Beauty${ms.length ? ` (${esc(ms[0])} – ${esc(ms[ms.length - 1])})` : ''}, dalam pcs, 3 bulan penuh terakhir. Setara material = rata-rata Sell In × pemakaian material per pcs (BoM aktif), yaitu perkiraan material yang terpakai per bulan mengikuti kecepatan jual. Produk tanpa kebutuhan dan tanpa Sell In tidak ditampilkan. Baris abu-abu = tidak ada kebutuhan di rentang ini.</p>`;
     return print ? `<section class="pr-lamp-page pr-st-page pr-hit-page lp-print lp-usep">${title}${blk}</section>` : `${title}${blk}`;
   }
   async function prHitungPayload(rows, D) {
