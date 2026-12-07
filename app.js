@@ -8488,7 +8488,12 @@
     });
     const lump = R3(lumps.reduce((t, x) => t + x.q, 0));
     const stokOld = KS.slice(1).map((c) => ({ kode: c, q: R3(stQ(c)) }));
-    const stok = R3(stokOwn + stokOld.reduce((t, x) => t + x.q, 0) + lump);
+    // + sejak tanggal stok s/d hari ini: koreksi stok − gantung + incoming yang sudah dikonfirmasi (sama dengan Stok terkini).
+    // Pemakaian MO / ADD sejak tanggal stok TIDAK dikurangi di sini karena sudah masuk kebutuhan bulan berjalan (planM).
+    const pc = prCalc(kode, 'all', [], { pool: true });
+    const B0 = stkBase(), sinceOk = pc && sd && sd === B0.d0;
+    const stokInc = sinceOk ? R3(pc.incPast || 0) : 0, stokKor = sinceOk ? R3((pc.koreksi || 0) - (pc.gantung || 0)) : 0;
+    const stok = R3(stokOwn + stokOld.reduce((t, x) => t + x.q, 0) + lump + stokInc + stokKor);
     // OS PO per jadwal (termasuk PO material lama yang diganti semua SKU-nya)
     const po = [], seen = new Set();
     KS.forEach((c) => poRowsOf(c).forEach((x) => {
@@ -8500,7 +8505,6 @@
     }));
     const ospo = R3(po.reduce((t, x) => t + x.q, 0));
     // pemakaian bulan berjalan dari MO (Plotting Harian): sudah jalan + terjadwal bulan ini (gabungan material pengganti)
-    const pc = prCalc(kode, 'all', [], { pool: true });
     const moNow = pc ? R3(pc.pakaiPast + pc.cols.filter((c) => c.kind === 'w').reduce((t, c) => t + c.need, 0)) : 0;
     // Bulan yang sudah ada Plan memakai Plan: bulan berjalan = MO sejak tanggal stok + sisa plan (+ ADD/FOH/RS), bulan berikutnya = Plan bulan penuh.
     // Bulan tanpa plan = rata-rata SO.
@@ -8549,7 +8553,7 @@
     const moq = ltMoq(kode), saranRaw = !replacedBy && kurang < 0 ? -kurang : 0;
     const saran = saranRaw > 0 ? Math.ceil(Math.max(saranRaw, moq || 0)) : 0;
     const sub = olds.length || part || replacedBy ? { olds: olds.map((x) => ({ kode: x.lama, skus: x.skus, pakai: x.pakai })), stokOld, lumps, part: part ? { baru: part.baru, skus: part.skus } : null, replacedBy } : null;
-    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, useH, total, planMs, nSo, stokDate: sd, stokOwn, stok, po, ospo, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
+    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, useH, total, planMs, nSo, stokDate: sd, stokOwn, stokInc, stokKor, stok, po, ospo, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
   }
   // Pemakai produk rakitan (Banded / 2in1 / KIT) — mengikuti menu BoM Banded/2in1/KIT: hanya produk rakitan aktif,
   // BoM yang dipilih di menu itu, dan hanya baris "Ya digunakan" (ekstrak ditelusuri sampai bahan baku). Khusus PR LT Panjang.
@@ -8619,7 +8623,7 @@
       ${(d.planMs || []).map((x) => `<tr><td colspan="6">Plan ${esc(monLabel(x.b))} (MO Plotting Harian + sisa Plan${x.b === (d.planMs[0] || {}).b ? ', sejak tanggal stok' : ''})</td><td class="num"><b>${n(x.q)}</b></td></tr>`).join('')}
       <tr class="lt-tot"><td colspan="6">Total pemakaian ${d.hz} bulan${d.planMs && d.planMs.length ? ` (${d.planMs.length} bln Plan + ${d.nSo} bln rata-rata SO)` : ''}</td><td class="num"><b>${n(d.total)} ${esc(d.uom)}</b></td></tr></tbody></table></div>
       <div class="lt-sum"><dl>
-        <dt>Stok awal (${d.stokDate ? fmtDate(d.stokDate) : '–'})</dt><dd>${n(d.stok)}${d.sub && Math.abs(d.stok - d.stokOwn) > 1e-9 ? `<small class="muted">${esc(d.kode)} ${n(d.stokOwn)}${d.sub.stokOld.map((x) => ` + ${esc(x.kode)} ${n(x.q)}`).join('')}${d.sub.lumps.map((x) => ` + sisa ${esc(x.kode)} ${n(x.q)}${x.share < 1 ? ` (${Math.round(x.share * 1000) / 10}%)` : ''}`).join('')}</small>` : ''}</dd><dt>OS PO</dt><dd>${n(d.ospo)}</dd>
+        <dt>Stok (${d.stokDate ? fmtDate(d.stokDate) : '–'}${d.stokInc || d.stokKor ? ' + incoming/koreksi s/d hari ini' : ''})</dt><dd>${n(d.stok)}${d.stokInc || d.stokKor ? `<small class="muted">stok ${n(Math.round((d.stok - (d.stokInc || 0) - (d.stokKor || 0)) * 1000) / 1000)}${d.stokInc ? ` + incoming terkonfirmasi ${n(d.stokInc)}` : ''}${d.stokKor ? ` ${d.stokKor > 0 ? '+' : '−'} koreksi/gantung ${n(Math.abs(d.stokKor))}` : ''}</small>` : ''}${d.sub && Math.abs(d.stok - d.stokOwn - (d.stokInc || 0) - (d.stokKor || 0)) > 1e-9 ? `<small class="muted">${esc(d.kode)} ${n(d.stokOwn)}${d.sub.stokOld.map((x) => ` + ${esc(x.kode)} ${n(x.q)}`).join('')}${d.sub.lumps.map((x) => ` + sisa ${esc(x.kode)} ${n(x.q)}${x.share < 1 ? ` (${Math.round(x.share * 1000) / 10}%)` : ''}`).join('')}</small>` : ''}</dd><dt>OS PO</dt><dd>${n(d.ospo)}</dd>
         <dt>Total pemakaian ${d.hz} bln</dt><dd>${n(d.total)}</dd><dt>Pemakaian per bulan (avg SO)</dt><dd>${n(d.use)}</dd>
         <dt>Pemakaian bulan berjalan (MO)</dt><dd>${n(d.moNow)}${d.moOver !== null ? ` <small class="${d.moOver > 0.5 ? 'pl-bad' : 'muted'}">${d.moOver > 0 ? '+' : ''}${d.moOver}%</small>` : ''}</dd>
         <dt>Kekurangan</dt><dd class="${d.kurang < 0 ? 'pl-bad' : ''}"><b>${n(d.kurang)}</b></dd>
