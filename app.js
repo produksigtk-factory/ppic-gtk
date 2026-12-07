@@ -10121,7 +10121,7 @@
   }
   // Panel Lampiran Perhitungan + Status PO (Formulir PR & Rekap PR)
   function prLampPanel(g, withInc) {
-    return `<div class="pr-st-tools">${withInc ? `<label class="tb-check"><input type="checkbox" id="prHtInc"${PRF.noHt ? '' : ' checked'}> Cetak Lampiran Perhitungan</label><label class="tb-check" title="Tanpa centang: ringkasan + rincian per material (status PO dan pemakai sudah termasuk). Centang untuk mencetak versi panjang: tabel per week lengkap, Lampiran Status PO, dan Lampiran Penggunaan Material."><input type="checkbox" id="prFullInc"${PRF.full ? ' checked' : ''}> Cetak rincian lengkap</label><span class="pr-full-opts"${PRF.full ? '' : ' hidden'}><label class="tb-check"><input type="checkbox" id="prStInc"${PRF.noSt ? '' : ' checked'}> + Lampiran Status PO</label><label class="tb-check"><input type="checkbox" id="prUseInc"${PRF.noUse ? '' : ' checked'}> + Lampiran Penggunaan Material</label></span>` : ''}<button type="button" class="btn-link" data-prst-refresh="${esc(g.kodePr)}" title="Hitung & bekukan ulang Lampiran Perhitungan dan Status PO dengan data saat ini (Mode edit)">Perbarui lampiran</button></div>
+    return `<div class="pr-st-tools">${withInc ? `<label class="tb-check" title="Baris keterangan di bawah tiap material: kebutuhan per bulan, OS PO + jadwal, mulai kurang, dan Note"><input type="checkbox" id="prKetInc"${PRF.noKet ? '' : ' checked'}> Cetak keterangan per material</label><label class="tb-check"><input type="checkbox" id="prHtInc"${PRF.noHt ? '' : ' checked'}> Cetak Lampiran Perhitungan</label><label class="tb-check" title="Tanpa centang: ringkasan + rincian per material (status PO dan pemakai sudah termasuk). Centang untuk mencetak versi panjang: tabel per week lengkap, Lampiran Status PO, dan Lampiran Penggunaan Material."><input type="checkbox" id="prFullInc"${PRF.full ? ' checked' : ''}> Cetak rincian lengkap</label><span class="pr-full-opts"${PRF.full ? '' : ' hidden'}><label class="tb-check"><input type="checkbox" id="prStInc"${PRF.noSt ? '' : ' checked'}> + Lampiran Status PO</label><label class="tb-check"><input type="checkbox" id="prUseInc"${PRF.noUse ? '' : ' checked'}> + Lampiran Penggunaan Material</label></span>` : ''}<button type="button" class="btn-link" data-prst-refresh="${esc(g.kodePr)}" title="Hitung & bekukan ulang Lampiran Perhitungan dan Status PO dengan data saat ini (Mode edit)">Perbarui lampiran</button></div>
       ${state.noPrHitungScript ? '' : `<div class="pr-hit-sec">${prHitungHtml(g, false)}</div>`}<div class="pr-st-sec">${prStatusHtml(g, false)}</div>${state.noPrHitungScript ? '' : `<div class="pr-st-sec">${prUseHtml(g, false)}</div>`}`;
   }
   async function prRefreshLamp(kodePr, after) {
@@ -10357,6 +10357,39 @@
   // Catatan di formulir PR: diketik langsung di formulir, ikut tercetak; disimpan di browser ini per Kode PR (tidak ke Google Sheet)
   const prNoteGet = (k) => { try { return (JSON.parse(localStorage.getItem('ppic.prnote') || '{}'))[k] || ''; } catch (e) { return ''; } };
   const prNoteSet = (k, v) => { try { const o = JSON.parse(localStorage.getItem('ppic.prnote') || '{}'); if (v) o[k] = v; else delete o[k]; localStorage.setItem('ppic.prnote', JSON.stringify(o)); } catch (e) { /* abaikan */ } };
+  /* Baris keterangan di bawah tiap material (Formulir PR, ikut tercetak): kebutuhan per bulan, OS PO + jadwal, mulai kurang.
+   * Sumber = data yang dibekukan saat PR disimpan (Lampiran Perhitungan + Lampiran Status PO), jadi sama dengan lampiran. */
+  function prKetOf(g) {
+    const H = new Map(prHitungOf(g.kodePr).map((x) => [x.kode, x.data])), ST = prStatusOf(g.kodePr);
+    const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
+    const B = (t) => `<b>${t}</b>`;
+    return (r) => {
+      const k = String(r.kode || '').trim(), d = H.get(k), parts = [];
+      if (d && d.v === 'lt') {
+        const P2 = (d.proj || []).slice(0, d.hz || 0), avg = P2.some((x) => !x.plan) && (d.avgMs || []).length;
+        if (P2.length) parts.push(`${B('Kebutuhan:')} ${P2.map((x) => `${monShort(x.b)} ${x.plan ? 'plan' : 'avg L6M'} ${n(x.use)}`).join(' · ')}${avg ? ` (L6M = rata-rata SO ${monShort(d.avgMs[0])}–${monShort(d.avgMs[d.avgMs.length - 1])}, rincian di Lampiran Perhitungan)` : ''}`);
+      } else if (d && Array.isArray(d.cols)) {
+        const M = new Map(); let star = '';
+        d.cols.forEach((c) => { const key = String(c.de || c.d || '').slice(0, 7); if (!key) return; const v = (Number(c.need) || 0) + (Number(c.add) || 0); if (c.kind === 'p') star = key; M.set(key, (M.get(key) || 0) + v); });
+        const pt = d.patch && !d.patch.wait && !d.patch.none ? d.patch : null;
+        if (M.size) parts.push(`${B('Kebutuhan:')} ${[...M].map(([m, v]) => `${monShort(m)} ${n(v)}${m === star ? '*' : ''}`).join(' · ')}${star && pt ? ` (*bulan depan belum ada plan: ${pt.pct}% ${pt.src === 'l6m' ? 'L6M' : 'Forecast'})` : ''}`);
+      }
+      const os = ST.filter((x) => x.kode === k && x.po);
+      if (ST.some((x) => x.kode === k)) {
+        const late = (x) => /^Telat/.test(x.status);
+        const L = os.slice().sort((a, b) => late(b) - late(a) || String(a.jadwal).localeCompare(String(b.jadwal)));
+        parts.push(`${B('OS PO:')} ${L.length ? L.slice(0, 3).map((x) => `${esc(x.po)} ${n(x.sisa)}${x.jadwal ? ` · ${esc(String(x.jadwal).replace(/; /g, ', '))}` : ' · belum ada jadwal'}${late(x) ? ' (telat)' : ''}`).join('; ') + (L.length > 3 ? `; +${L.length - 3} PO lain` : '') : 'tidak ada PO gantung'}`);
+      }
+      if (d && d.v === 'lt') {
+        const P2 = (d.proj || []).slice(0, d.hz || 0), c = P2.find((x) => x.sal < -1e-9);
+        parts.push(`${B('Kurang mulai:')} ${c ? monLabel(c.b) : `cukup s/d akhir ${P2.length ? monLabel(P2[P2.length - 1].b) : '–'}`}${d.habis ? ` · di bawah stok pengaman ±${fmtDate(d.habis)}` : ''}`);
+      } else if (d && Array.isArray(d.cols)) {
+        const c = d.cols.find((x) => (Number(x.sal) || 0) < -1e-9), last = d.cols[d.cols.length - 1];
+        parts.push(`${B('Kurang mulai:')} ${(Number(d.stok) || 0) < -1e-9 ? 'sudah kurang (stok terkini minus)' : c ? `${esc(String(c.l || '').replace(/\*$/, ''))}${c.d ? ` (${fmtDate(c.d)}${c.de ? ' – ' + fmtDate(c.de) : ''})` : ''}` : `cukup s/d akhir ${last && (last.de || last.d) ? monLabel(String(last.de || last.d).slice(0, 7)) : '–'}`}`);
+      }
+      return parts.join(' &nbsp;|&nbsp; ');
+    };
+  }
   function prSheet(g, print) {
     const rows = g ? g.rows.filter((r) => r.status !== 'Batal') : [];
     while (rows.length < 5) rows.push(null);
@@ -10364,19 +10397,23 @@
       <h2 class="pr-title">FORMULIR PURCHASE REQUEST (PR)</h2>
       <div class="pr-meta"><div class="pr-berlaku">Tanggal Berlaku : 02 Okt 2025<br>Tanggal Kaji Ulang : 02 Okt 2028</div>
         <div class="pr-ids"><span>Tanggal PR :</span><b class="pr-box">${g ? esc(prDateTxt(g.tanggal)) : ''}</b><span>Kode PR :</span><b class="pr-box pr-box2">${g ? esc(g.kodePr) : ''}</b></div></div>`;
-    const th = `<tr><th class="pr-no">No.</th><th class="pr-kode">Kode</th><th class="pr-nama">Nama Item</th><th class="pr-jenis">Jenis</th><th class="pr-note">Note</th>
+    const th = `<tr><th class="pr-no">No.</th><th class="pr-kode">Kode</th><th class="pr-nama">Nama Item</th><th class="pr-jenis">Jenis</th>
       ${PR_COLS.map((c) => `<th class="pr-n">${prColH(c)}<small>${c.u}</small></th>`).join('')}<th class="pr-kirim">Tanggal Kirim</th></tr>`;
-    const body = rows.map((r, i) => (r
-      ? `<tr><td class="pr-no">${i + 1}</td><td class="pr-kode">${esc(r.kode)}</td><td class="pr-nama">${esc(r.nama)}</td><td class="pr-jenis">${esc(r.jenis)}</td><td class="pr-note">${esc(r.note)}</td>
-        ${PR_NUM.map((k) => `<td class="pr-n">${prNumTxt(r[k])}</td>`).join('')}<td class="pr-kirim">${prKirimLines(r.kirim).map(esc).join('<br>')}</td></tr>`
-      : `<tr><td class="pr-no">${i + 1}</td><td></td><td></td><td></td><td></td>${PR_NUM.map(() => '<td class="pr-n">-</td>').join('')}<td></td></tr>`)).join('');
+    const ket = g && !PRF.noKet ? prKetOf(g) : null, span = 3 + PR_NUM.length + 1;
+    const body = rows.map((r, i) => {
+      if (!r) return `<tbody class="pr-grp"><tr><td class="pr-no">${i + 1}</td><td></td><td></td><td></td>${PR_NUM.map(() => '<td class="pr-n">-</td>').join('')}<td></td></tr></tbody>`;
+      const kt = ket ? ket(r) : '', nt = String(r.note || '').trim(), dk = ` data-kode="${esc(String(r.kode || '').trim())}"`;
+      return `<tbody class="pr-grp"><tr class="pr-mrow${kt || nt ? ' has-ket' : ''}"${dk}><td class="pr-no"${kt || nt ? ` rowspan="${1 + (kt ? 1 : 0) + (nt ? 1 : 0)}"` : ''}>${i + 1}</td><td class="pr-kode">${esc(r.kode)}</td><td class="pr-nama">${esc(r.nama)}</td><td class="pr-jenis">${esc(r.jenis)}</td>
+        ${PR_NUM.map((k) => `<td class="pr-n">${prNumTxt(r[k])}</td>`).join('')}<td class="pr-kirim">${prKirimLines(r.kirim).map(esc).join('<br>')}</td></tr>
+        ${kt ? `<tr class="pr-ket"${dk}><td colspan="${span}">${kt}</td></tr>` : ''}${nt ? `<tr class="pr-ket pr-ketn"${dk}><td colspan="${span}"><b>Note:</b> ${esc(nt)}</td></tr>` : ''}</tbody>`;
+    }).join('');
     const note = g ? prNoteGet(g.kodePr) : '';
     const cat = print ? `<div class="pr-cat"><span>Catatan :</span><div class="pr-catx">${esc(note).replace(/\n/g, '<br>')}</div></div>`
       : `<div class="pr-cat"><span>Catatan :</span><div class="pr-catx" ${g ? 'contenteditable="plaintext-only" data-prnote="1" title="Ketik catatan; ikut tercetak"' : ''} data-ph="Ketik catatan di sini (opsional)">${esc(note)}</div></div>`;
     const foot = `<div class="pr-bottom"><div class="pr-left">${cat}<div class="pr-dok">No. Dok : LF1004-01<br>No. Rev : 04</div></div>
       <table class="pr-sign"><tr><th>Dibuat Oleh :</th><th>Diperiksa Oleh :</th><th colspan="2">Disetujui Oleh :</th></tr>
         <tr><td>(.........................)</td><td>(.........................)</td><td>(.........................)</td><td>(.........................)</td></tr></table></div>`;
-    return head + `<table class="pr-table"><thead>${th}</thead><tbody>${body}</tbody></table>` + foot;
+    return head + `<table class="pr-table"><thead>${th}</thead>${body}</table>` + foot;
   }
   function prEnter() {
     paintCalcFlags();
@@ -10402,7 +10439,7 @@
     $('prFormPo').innerHTML = g && !g.batal ? `No PO terbit dari PR ini: ${pos.length ? g.rows.filter((r) => r.status !== 'Batal' && r.pos.length).map((r) => `<span class="pr-pochip"><span class="mono">${esc(r.kode)}</span> ${prPoLinks(r)}</span>`).join(' ') : '<span class="muted">belum ada</span>'}` : '';
   }
   $('prKode').addEventListener('input', () => { PRF.kode = $('prKode').value.trim(); prRenderForm(); });
-  $('prFormStatus').addEventListener('change', (e) => { if (e.target.id === 'prStInc') PRF.noSt = !e.target.checked; if (e.target.id === 'prHtInc') PRF.noHt = !e.target.checked; if (e.target.id === 'prUseInc') PRF.noUse = !e.target.checked; if (e.target.id === 'prFullInc') { PRF.full = e.target.checked; document.querySelectorAll('.pr-full-opts').forEach((x) => { x.hidden = !PRF.full; }); } });
+  $('prFormStatus').addEventListener('change', (e) => { if (e.target.id === 'prStInc') PRF.noSt = !e.target.checked; if (e.target.id === 'prHtInc') PRF.noHt = !e.target.checked; if (e.target.id === 'prKetInc') { PRF.noKet = !e.target.checked; const gg = prGroups().find((x) => x.kodePr === PRF.kode); if (gg) $('prPaper').innerHTML = prSheet(gg); } if (e.target.id === 'prUseInc') PRF.noUse = !e.target.checked; if (e.target.id === 'prFullInc') { PRF.full = e.target.checked; document.querySelectorAll('.pr-full-opts').forEach((x) => { x.hidden = !PRF.full; }); } });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-prst-refresh]'); if (b) { const inDlg = !!b.closest('#dlg'); prRefreshLamp(b.dataset.prstRefresh, () => { prRenderForm(); if (inDlg) prLampDialog(b.dataset.prstRefresh); }); return; }
   });
@@ -10429,7 +10466,7 @@
     root.querySelectorAll('.lp-card, .lp-blk').forEach((c) => { const k = ((c.querySelector('.lp-code, .lp-blk-h b') || {}).textContent || '').trim(); if (pm.has(k)) { prRoundNode(c); done.add(c); } });
     root.querySelectorAll('tr').forEach((tr) => {
       if ([...done].some((c) => c.contains(tr))) return;
-      const k = [...tr.children].map((td) => td.textContent.trim().split(/\s+/)[0]).find((x) => all.has(x));
+      const k = (tr.dataset.kode && all.has(tr.dataset.kode) ? tr.dataset.kode : '') || [...tr.children].map((td) => td.textContent.trim().split(/\s+/)[0]).find((x) => all.has(x));
       if (k && pm.has(k)) prRoundNode(tr);
     });
   }

@@ -2588,3 +2588,10 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .ph-tchip .btn-link { align-self: flex-start; font-size: 11px; }
 .ph-delrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 @media (max-width: 900px) { .ph-board.is-edit { grid-template-columns: 1fr; } }
+
+/* Formulir PR: baris keterangan & Note per material (tanpa kolom Note) */
+.pr-table tr.pr-ket td { height: auto; padding: 3px 6px 4px; background: #f6f6f4; border-top: 0; line-height: 1.4; text-align: left; }
+.pr-table tr.pr-mrow.has-ket td:not(.pr-no) { border-bottom: 1px dotted #999; }
+.pr-table tr.pr-ket:not(:last-child) td { border-bottom: 1px dotted #999; }
+.pr-table tbody.pr-grp { break-inside: avoid; page-break-inside: avoid; }
+@media print { .pr-table tr.pr-ket td { background: #f3f3f1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
