@@ -4487,24 +4487,25 @@
         <label class="pr-src"><input type="radio" name="mode" value="one"><span><b>Satuan</b><small>Satu MO dengan pengaturan lengkap (Pcs/Kg, BoM, week, ekstrak).</small></span></label>`,
       onSubmit: async (fd) => { setTimeout(() => (fd.mode === 'one' ? kfManDialog() : kfManDayDialog()), 0); return ''; } });
   }
+  // kg → pcs (dibulatkan) → kg dari pcs, sama seperti MO Odoo; ekstrak dari BoM (BoM MO bila diberikan, selain itu BoM aktif)
+  function kfDayPlan(r, bomId) {
+    const code = String(r.code || '').trim(), q = Number(String(r.qty || '').replace(',', '.')) || 0;
+    if (!code) return null;
+    if (!MRP.byProduct.has(code)) return { err: 'tidak punya BoM' };
+    if (!(q > 0)) return { err: 'isi qty' };
+    const bom = activeBom(code, bomId); if (!bom) return { err: 'tidak punya BoM' };
+    const pcsU = planUnit(code) === 'pcs';
+    if (kfIsEk(code)) { const c = kfCalc(code, q, 'Kg', bom.id); return { code, qty: q, uom: 'Kg', c, txt: `${fmtKg(q)} kg (ekstrak)` }; }
+    if (pcsU) { const c = kfCalc(code, q, 'Pcs', bom.id); return { code, qty: Math.round(q), uom: 'Pcs', c, txt: `${fmtQ(Math.round(q))} pcs (Banded/KIT)` }; }
+    const pcs = bom.batch ? Math.round((q * bom.batch) / 1000) : 0;
+    if (!(pcs > 0)) return { err: 'BoM tanpa ukuran batch, isi lewat Satuan' };
+    const c = kfCalc(code, pcs, 'Pcs', bom.id);
+    return { code, qty: pcs, uom: 'Pcs', c, txt: `${fmtQ(pcs)} pcs = ${fmtKg(c.kg)} kg${c.ek ? ` · ekstrak ${esc(c.ek)} ${fmtKg(Math.round(c.ekKg * 100) / 100)} kg` : ''}` };
+  }
   function kfManDayDialog() {
     const codes = kfCodeList(), today = todayStr();
     const D = { tgl: today, rows: [{ code: '', qty: '' }, { code: '', qty: '' }, { code: '', qty: '' }] };
-    // kg → pcs (dibulatkan) → kg dari pcs, sama seperti MO Odoo; ekstrak dari BoM default
-    const plan = (r) => {
-      const code = String(r.code || '').trim(), q = Number(String(r.qty || '').replace(',', '.')) || 0;
-      if (!code) return null;
-      if (!MRP.byProduct.has(code)) return { err: 'tidak punya BoM' };
-      if (!(q > 0)) return { err: 'isi qty' };
-      const bom = activeBom(code); if (!bom) return { err: 'tidak punya BoM' };
-      const pcsU = planUnit(code) === 'pcs';
-      if (kfIsEk(code)) { const c = kfCalc(code, q, 'Kg'); return { code, qty: q, uom: 'Kg', c, txt: `${fmtKg(q)} kg (ekstrak)` }; }
-      if (pcsU) { const c = kfCalc(code, q, 'Pcs'); return { code, qty: Math.round(q), uom: 'Pcs', c, txt: `${fmtQ(Math.round(q))} pcs (Banded/KIT)` }; }
-      const pcs = bom.batch ? Math.round((q * bom.batch) / 1000) : 0;
-      if (!(pcs > 0)) return { err: 'BoM tanpa ukuran batch, isi lewat Satuan' };
-      const c = kfCalc(code, pcs, 'Pcs');
-      return { code, qty: pcs, uom: 'Pcs', c, txt: `${fmtQ(pcs)} pcs = ${fmtKg(c.kg)} kg${c.ek ? ` · ekstrak ${esc(c.ek)} ${fmtKg(Math.round(c.ekKg * 100) / 100)} kg` : ''}` };
-    };
+    const plan = (r) => kfDayPlan(r);
     const rowHtml = (r, i) => { const p = plan(r); return `<tr data-i="${i}"><td class="num">${i + 1}</td>
       <td><input data-k="code" list="kfDayCodes" value="${esc(r.code)}" autocomplete="off" aria-label="Kode produk baris ${i + 1}" placeholder="SKU"></td>
       <td class="kfd-nm">${esc(codes.get(String(r.code || '').trim()) || '')}</td>
@@ -6136,6 +6137,7 @@
       || `<p class="ph-empty">${searching ? 'Tidak ada MO yang cocok.' : 'Semua MO sudah punya tanggal produksi.'}</p>`;
   }
   function renderHarian() {
+    phEkMap = null;   // pemakai MO ekstrak dihitung ulang setiap papan digambar (setelah edit / hapus / tambah)
     const wk = phWeek(); if (!wk) return;
     const edit = P.edit && P.hasKonf, basis = P.phBasis || 'plan';
     document.querySelectorAll('#phBasis [data-b]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.b === basis)));
@@ -6150,7 +6152,7 @@
       return [kg ? fmtKg(kg) + ' kg' : '', pcs ? fmtQ(pcs) + ' pcs' : ''].filter(Boolean).join(' · ') || '–'; };
     $('phBoard').classList.toggle('is-edit', edit); $('phBoard').classList.toggle('is-tall', !!P.phTall);
     $('phTall').textContent = P.phTall ? 'Ringkas papan' : 'Perbesar papan';
-    $('phDays').innerHTML = days.map((d) => { const L = inWk.filter((r) => r.tgl === d); return `<div class="ph-day${d === todayStr() ? ' is-today' : ''}" data-day="${d}"><div class="ph-dh"><b>${esc(dayLbl(d))}</b><small>${L.length} MO · ${tot(L)}</small></div><div class="ph-list">${L.map(chip).join('') || '<p class="ph-empty">–</p>'}</div></div>`; }).join('');
+    $('phDays').innerHTML = days.map((d) => { const L = inWk.filter((r) => r.tgl === d); return `<div class="ph-day${d === todayStr() ? ' is-today' : ''}" data-day="${d}"><div class="ph-dh"><b>${esc(dayLbl(d))}</b><small>${L.length} MO · ${tot(L)}</small>${edit ? `<button type="button" class="ph-dedit" data-dedit="${d}" title="Ubah qty / tanggal semua MO di hari ini, atau tambah produk">Edit hari</button>` : ''}</div><div class="ph-list">${L.map(chip).join('') || '<p class="ph-empty">–</p>'}</div></div>`; }).join('');
     phPaintUn(); phPaintTrash(edit);
     // Kebutuhan & saldo per hari (atau bulan berikutnya dari Plan bulan)
     document.querySelectorAll('#phView [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (P.phView || 'day'))));
@@ -6347,6 +6349,83 @@
     $('phTrashList').innerHTML = L.map((x) => `<div class="ph-tchip"><s><b>${esc(x.no)}</b> ${esc(x.r.code)}</s><small>${esc(x.r.name || '')}${x.with ? ` · ekstrak untuk ${esc(x.with)}, ikut dihapus` : ''}</small>${x.with ? '' : `<button type="button" class="btn-link" data-restore="${esc(x.no)}">Kembalikan</button>`}</div>`).join('') || '<p class="ph-empty">Seret MO ke sini untuk menghapus.</p>';
   }
   $('phTrashList').addEventListener('click', (e) => { const b = e.target.closest('[data-restore]'); if (b) phRestore(b.dataset.restore); });
+  /* Edit satu hari: ubah qty (kg; Banded/KIT pcs) & tanggal semua MO di hari itu, tambah produk baru, kosongkan qty = hapus.
+   * MO ekstrak ikut otomatis: qty = jumlah kebutuhan ekstrak semua MO yang memakainya; tanggal = tanggal MO pemakai paling awal. */
+  function phDayEdit(day) {
+    const codes = kfCodeList(), all = kfRows(), inDay = all.filter((r) => r.tgl === day);
+    const users = (ek) => kfRows().filter((x) => x.moEk === ek);
+    const dep = new Set(inDay.filter((r) => kfIsEk(r.code) && all.some((x) => x.moEk === r.no && x.tgl === day)).map((r) => r.no));
+    const inQ = (r) => { if (kfIsEk(r.code) || planUnit(r.code) === 'pcs') return String(r.qty || ''); const kg = r.kg !== '' && r.kg !== undefined ? Number(r.kg) : (normU(r.uom) === 'kg' ? Number(r.qty) : ''); return kg === '' ? '' : String(Math.round(kg * 100) / 100); };
+    const D = { rows: inDay.filter((r) => !dep.has(r.no)).map((r) => ({ no: r.no, code: r.code, bom: r.bom, q: inQ(r), q0: inQ(r), tgl: day, ek: r.moEk || '' })) };
+    const kgOf = (p) => (p && !p.err ? (p.uom === 'Kg' ? p.qty : Number(p.c.kg) || 0) : 0);
+    const before = inDay.filter((r) => !dep.has(r.no)).reduce((t, r) => t + (r.kg !== '' && r.kg !== undefined ? Number(r.kg) || 0 : normU(r.uom) === 'kg' ? Number(r.qty) || 0 : 0), 0);
+    const planOf = (x) => (String(x.q || '').trim() === '' || Number(String(x.q).replace(',', '.')) === 0 ? { del: true } : kfDayPlan({ code: x.code, qty: x.q }, x.bom));
+    const res = (x) => { if (!String(x.code || '').trim()) return ''; const p = planOf(x); if (p && p.del) return x.no ? '<span class="pl-bad">dihapus (ke kolom Hapus)</span>' : ''; return p ? (p.err ? `<span class="pl-bad">${esc(p.err)}</span>` : p.txt) : ''; };
+    const unitOf = (code) => (kfIsEk(code) ? 'kg' : planUnit(code) === 'pcs' ? 'pcs' : 'kg');
+    const rowHtml = (x, i) => `<tr data-i="${i}"><td class="mono">${x.no ? esc(x.no) : '<i class="muted">baru</i>'}</td>
+      <td>${x.no ? `<b>${esc(x.code)}</b>` : `<input data-k="code" list="phDayCodes" value="${esc(x.code)}" autocomplete="off" aria-label="Kode produk baris ${i + 1}" placeholder="SKU">`}</td>
+      <td class="kfd-nm">${esc(codes.get(String(x.code || '').trim()) || (MRP.master.get(String(x.code || '').trim()) || {}).name || '')}</td>
+      <td><input data-k="q" value="${esc(x.q)}" inputmode="decimal" aria-label="Qty baris ${i + 1}" placeholder="${unitOf(x.code)}"> <small class="muted">${unitOf(x.code)}</small></td>
+      <td><input data-k="tgl" type="date" value="${esc(x.tgl)}" aria-label="Tanggal baris ${i + 1}"></td>
+      <td class="kfd-res">${res(x)}${x.ek && dep.has(x.ek) ? `<small class="muted">ekstrak ${esc(x.ek)} ikut menyesuaikan</small>` : ''}</td></tr>`;
+    const sumUp = () => { const after = D.rows.filter((x) => x.tgl === day).reduce((t, x) => { const p = planOf(x); return t + (p && !p.del ? kgOf(p) : 0); }, 0)
+      + inDay.filter((r) => dep.has(r.no)).reduce((t, r) => t + 0, 0);
+      const b = $('dlgBody').querySelector('#phDaySum'); if (b) b.innerHTML = `Total produk di ${esc(dayLbl(day))}: <b>${fmtKg(Math.round(before * 100) / 100)} kg</b> → <b>${fmtKg(Math.round(after * 100) / 100)} kg</b> <span class="muted">(belum termasuk MO ekstrak)</span>`; };
+    const paint = () => { $('dlgBody').querySelector('#phDayRows').innerHTML = D.rows.map(rowHtml).join(''); sumUp(); };
+    openDialog({
+      title: `Edit produksi · ${dayLbl(day)} ${day.slice(0, 4)}`, ok: 'Terapkan', wide: 'x',
+      body: `<p class="dlg-lead">Ubah qty dalam <b>kg</b> (Banded/KIT dalam pcs): pcs dihitung otomatis dari BoM MO. Kosongkan / isi 0 untuk menghapus MO. Ganti tanggal untuk memindah MO ke hari lain. MO ekstrak ikut menyesuaikan otomatis.</p>
+        <div class="table-wrap"><table class="po-table kfd-t phd-t"><thead><tr><th>No MO</th><th>Kode</th><th>Nama</th><th>Qty</th><th>Tanggal</th><th>Hasil</th></tr></thead><tbody id="phDayRows"></tbody></table></div>
+        ${dep.size ? `<p class="hint">MO ekstrak di hari ini (${[...dep].map(esc).join(', ')}) tidak diisi sendiri: qty-nya = jumlah kebutuhan MO yang memakainya.</p>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" id="phDayAdd">Tambah produk</button>
+        <p class="check" id="phDaySum"></p>
+        <datalist id="phDayCodes">${[...codes].map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('')}</datalist>`,
+      onSubmit: async () => {
+        const bad = D.rows.filter((x) => String(x.code || '').trim()).map((x) => ({ x, p: planOf(x) })).filter((o) => o.p && o.p.err);
+        if (bad.length) throw new Error(`Periksa baris: ${bad.map((o) => `${o.x.no || o.x.code} (${o.p.err})`).join(', ')}`);
+        const noWeek = D.rows.filter((x) => x.tgl && !weekOfDate(x.tgl)); if (noWeek.length) throw new Error('Ada tanggal yang belum ada di PEMBAGIAN_WEEK.');
+        const ekTouch = new Set(), del = [], made = []; let changed = 0;
+        D.rows.forEach((x) => {
+          const code = String(x.code || '').trim(); if (!code) return;
+          const p = planOf(x);
+          if (p.del) { if (x.no) del.push(x.no); return; }
+          if (x.no) {
+            const r = kfGet(x.no); if (!r) return;
+            const qChanged = String(x.q) !== String(x.q0), dChanged = x.tgl !== day;
+            if (!qChanged && !dChanged) return;
+            const patch = { tgl: x.tgl || '' };
+            if (qChanged) Object.assign(patch, { qty: p.qty, uom: p.uom, kg: p.c.kg, ekKg: r.moEk || p.c.ek ? p.c.ekKg : r.ekKg, ek: p.c.ek || r.ek });
+            kfTouch(x.no, patch); changed++; if (r.moEk) ekTouch.add(r.moEk);
+          } else {
+            const w = weekOfDate(x.tgl); const no = manNextNo(), name = codes.get(code) || ((MRP.master.get(code) || {}).name) || '';
+            const row = { no, code, name, qty: p.qty, uom: p.uom, bom: p.c.bom, kg: p.c.kg, ek: p.c.ek, ekKg: p.c.ekKg, note: p.c.note || '', bulan: w.bulan, week: w.week, tgl: x.tgl, moEk: '' };
+            P.kfDraft.set(no, row); made.push(no);
+            if (p.c.ek) { const eno = manNextNo(), ec = kfCalc(p.c.ek, p.c.ekKg, 'Kg');
+              P.kfDraft.set(eno, { no: eno, code: p.c.ek, name: ekShortK(p.c.ek), qty: p.c.ekKg, uom: 'Kg', bom: ec.bom, kg: p.c.ekKg, ek: '', ekKg: '', note: `Ekstrak untuk ${no}`, bulan: w.bulan, week: w.week, tgl: x.tgl, moEk: '' });
+              row.moEk = eno; made.push(eno); }
+          }
+        });
+        // MO ekstrak: qty = Σ kebutuhan ekstrak pemakainya; tanggal = tanggal pemakai paling awal
+        ekTouch.forEach((ek) => { const e = kfGet(ek); if (!e) return; const U = users(ek); if (!U.length) return;
+          const tot = Math.round(U.reduce((t, u) => t + (Number(u.ekKg) || 0), 0) * 100) / 100, t0 = U.map((u) => u.tgl).filter(Boolean).sort()[0] || e.tgl;
+          const patch = {}; if (Math.abs(tot - (Number(e.qty) || 0)) > 0.005) Object.assign(patch, { qty: tot, kg: tot }); if (t0 && t0 !== e.tgl) patch.tgl = t0;
+          if (Object.keys(patch).length) kfTouch(ek, patch); });
+        del.forEach((no) => { if (kfGet(no)) phDelete(no); });
+        renderHarian(); try { renderKonf(); } catch (e) { /* view lain */ }
+        return `${changed} MO diubah${made.length ? `, ${made.length} MO baru` : ''}${del.length ? `, ${del.length} dipindah ke Hapus` : ''}. Klik "Simpan perubahan" untuk menyimpan ke Google Sheet.`;
+      },
+    });
+    paint();
+    const body = $('dlgBody');
+    body.querySelector('#phDayAdd').addEventListener('click', () => { D.rows.push({ no: '', code: '', bom: '', q: '', q0: '', tgl: day, ek: '' }); paint(); const x = body.querySelector(`#phDayRows tr[data-i="${D.rows.length - 1}"] [data-k=code]`); if (x) x.focus(); });
+    body.addEventListener('input', (e) => {
+      const inp = e.target.closest('#phDayRows [data-k]'); if (!inp) return;
+      const tr = inp.closest('tr'), x = D.rows[Number(tr.dataset.i)]; x[inp.dataset.k] = inp.value;
+      tr.querySelector('.kfd-nm').textContent = codes.get(String(x.code || '').trim()) || (MRP.master.get(String(x.code || '').trim()) || {}).name || '';
+      tr.querySelector('.kfd-res').innerHTML = res(x) + (x.ek && dep.has(x.ek) ? `<small class="muted">ekstrak ${esc(x.ek)} ikut menyesuaikan</small>` : '');
+      sumUp();
+    });
+  }
   function phDateDialog(no) {
     const r = kfGet(no); if (!r) return;
     const ekDel = !kfIsEk(r.code) && r.moEk && !kfRows().some((x) => x.no !== no && x.moEk === r.moEk) ? r.moEk : '';
@@ -6397,7 +6476,7 @@
   $('phTall').addEventListener('click', () => { P.phTall = !P.phTall; renderHarian(); });
   $('phBasis').addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (!b || b.disabled) return; P.phBasis = b.dataset.b; renderHarian(); });
   $('phSaveBtn').addEventListener('click', kfSaveDrafts);
-  $('phBoard').addEventListener('click', (e) => { const c = e.target.closest('.ph-chip'); if (!c) return; if (!(P.edit && P.hasKonf)) { toast('Masuk Mode edit untuk mengubah tanggal.'); return; } phDateDialog(c.dataset.no); });
+  $('phBoard').addEventListener('click', (e) => { const de = e.target.closest('[data-dedit]'); if (de) { if (P.edit && P.hasKonf) phDayEdit(de.dataset.dedit); return; } const c = e.target.closest('.ph-chip'); if (!c) return; if (!(P.edit && P.hasKonf)) { toast('Masuk Mode edit untuk mengubah tanggal.'); return; } phDateDialog(c.dataset.no); });
   // Drag & drop: seret MO (papan atau tabel "belum diplot") ke kolom hari; ke "Belum diplot" = kosongkan tanggal
   const phDragStart = (e) => {
     const el = e.target.closest('[data-no][draggable="true"]'); if (!el) return;

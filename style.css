@@ -2622,3 +2622,11 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 
 .prk b.prk-bad, .prk b.prk-late { color: #b3261e !important; } .prk b.prk-ok { color: #1d6b3a !important; }
 @media print { .prk b.prk-bad, .prk b.prk-late, .prk b.prk-ok { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Plotting Harian: Edit hari */
+.ph-dedit { align-self: flex-start; margin-top: 2px; border: 1px solid var(--line); background: #fff; border-radius: 6px; font: inherit; font-size: 11px; padding: 0 6px; color: var(--brand); cursor: pointer; }
+.ph-dedit:hover { border-color: var(--brand); }
+.phd-t input[data-k="q"] { width: 90px; } .phd-t input[data-k="tgl"] { width: 140px; }
+.phd-t th:nth-child(1) { width: 120px; } .phd-t th:nth-child(2) { width: 120px; } .phd-t th:nth-child(4) { width: 130px; } .phd-t th:nth-child(5) { width: 150px; }
+.phd-t .kfd-res small { display: block; }
+.phd-t th:nth-child(6) { width: auto; } .phd-t th:nth-child(3) { width: 22%; }
