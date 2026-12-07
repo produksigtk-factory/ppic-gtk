@@ -10363,6 +10363,32 @@
     const b = e.target.closest('[data-prst-refresh]'); if (b) { const inDlg = !!b.closest('#dlg'); prRefreshLamp(b.dataset.prstRefresh, () => { prRenderForm(); if (inDlg) prLampDialog(b.dataset.prstRefresh); }); return; }
   });
   $('prPaper').addEventListener('input', (e) => { const n = e.target.closest('[data-prnote]'); if (n && PRF.kode) prNoteSet(PRF.kode, n.innerText.replace(/\n+$/, '')); });
+  /* Cetak: material kategori PM dibulatkan ke atas (menjauhi nol: −2.181,8 → −2.182) — hanya tampilan cetak, hitungan & data tidak berubah.
+   * Hanya angka berkoma (desimal) yang diubah; persen, bulan/hari, kg (qty produk), tanggal dibiarkan. */
+  const prIsPm = (r) => /^pm\b/i.test(String(r.jenis || '').trim()) || /^pm\b/i.test(String(((MRP.master && MRP.master.get(String(r.kode || '').trim())) || {}).kat || '').trim());
+  function prRoundTxt(t) {
+    return t.replace(/([-−]?)(\d{1,3}(?:\.\d{3})*|\d+),(\d+)(?!\s*%|[\d.,]|\s*(?:bulan|bln|hari|kg)\b)/gi, (m, sg, ip, dp) => {
+      const v = Number(ip.replace(/\./g, '') + '.' + dp); if (!isFinite(v)) return m;
+      const n = Math.ceil(v - 1e-9);   // menjauhi nol (tanda minus dipertahankan)
+      return sg + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(n);
+    });
+  }
+  function prRoundNode(el) {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const L = []; let n; while ((n = w.nextNode())) L.push(n);
+    L.forEach((x) => { if (/,\d/.test(x.nodeValue)) { const v = prRoundTxt(x.nodeValue); if (v !== x.nodeValue) x.nodeValue = v; } });
+  }
+  function prPrintRoundPm(root, g) {
+    const rows = g.rows.filter((r) => r.status !== 'Batal'); if (!rows.length) return;
+    const pm = new Set(rows.filter(prIsPm).map((r) => String(r.kode).trim())); if (!pm.size) return;
+    if (pm.size === new Set(rows.map((r) => String(r.kode).trim())).size) { prRoundNode(root); return; }   // semua PM → seluruh cetakan
+    const all = new Set(rows.map((r) => String(r.kode).trim())), done = new Set();
+    root.querySelectorAll('.lp-card, .lp-blk').forEach((c) => { const k = ((c.querySelector('.lp-code, .lp-blk-h b') || {}).textContent || '').trim(); if (pm.has(k)) { prRoundNode(c); done.add(c); } });
+    root.querySelectorAll('tr').forEach((tr) => {
+      if ([...done].some((c) => c.contains(tr))) return;
+      const k = [...tr.children].map((td) => td.textContent.trim().split(/\s+/)[0]).find((x) => all.has(x));
+      if (k && pm.has(k)) prRoundNode(tr);
+    });
+  }
   $('prPrint').addEventListener('click', async () => {
     const g = prGroups().find((x) => x.kodePr === PRF.kode); if (!g || g.batal) return;
     let root = document.getElementById('prPrintRoot');
@@ -10371,6 +10397,7 @@
     let lampHtml = '';
     try { lampHtml = await prLampPrintHtml(g.kodePr); } finally { $('prPrint').disabled = false; $('prPrint').textContent = lbl; }
     root.innerHTML = !PRF.full && !state.noPrHitungScript && !isLtPr(g.kodePr) ? `<div class="pr-paper is-print">${prSheet(g, true)}</div>${prRingkasHtml(g)}${lampHtml}` : `<div class="pr-paper is-print">${prSheet(g, true)}</div>${!PRF.noHt && !state.noPrHitungScript ? prHitungHtml(g, true) : ''}${!PRF.noSt && !state.noPrStatusScript ? prStatusHtml(g, true) : ''}${!PRF.noUse && !state.noPrHitungScript ? prUseHtml(g, true) : ''}${lampHtml}`;
+    prPrintRoundPm(root, g);
     document.body.classList.add('printing-pr');
     const t0 = document.title; document.title = g.kodePr.replace(/\//g, '-');   // nama file PDF bawaan
     const done = () => { document.body.classList.remove('printing-pr'); document.title = t0; window.removeEventListener('afterprint', done); };
