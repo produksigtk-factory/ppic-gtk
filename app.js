@@ -4834,7 +4834,7 @@
       const res = await mrpApi('saveKonf', { rows, del, file: P.kfFile || '' });
       P.konf = new Map((res.konf || []).map((r) => [r[0], { no: r[0], code: r[1], name: r[2], qty: Number(r[3]) || 0, uom: r[4], bom: r[5], kg: r[6] === '' ? '' : Number(r[6]) || 0,
         bulan: r[7], week: r[8], ek: r[9], ekKg: r[10] === '' ? '' : Number(r[10]) || 0, moEk: r[11], note: r[12], time: r[13], tgl: r[14] || '' }]));
-      P.kfDraft.clear(); P.kfDel.clear(); P.kfFile = '';
+      P.kfDraft.clear(); P.kfDel.clear(); P.kfFile = ''; if (P.phTrash) P.phTrash.clear();
       paintKf('ok', `${res.added} MO baru, ${res.updated} diubah${res.deleted ? ', ' + res.deleted + ' dihapus' : ''}`);
       toast('Konfirmasi produksi tersimpan.');
     } catch (err) { paintKf('err', err.message); }
@@ -6150,7 +6150,7 @@
     $('phBoard').classList.toggle('is-edit', edit); $('phBoard').classList.toggle('is-tall', !!P.phTall);
     $('phTall').textContent = P.phTall ? 'Ringkas papan' : 'Perbesar papan';
     $('phDays').innerHTML = days.map((d) => { const L = inWk.filter((r) => r.tgl === d); return `<div class="ph-day${d === todayStr() ? ' is-today' : ''}" data-day="${d}"><div class="ph-dh"><b>${esc(dayLbl(d))}</b><small>${L.length} MO · ${tot(L)}</small></div><div class="ph-list">${L.map(chip).join('') || '<p class="ph-empty">–</p>'}</div></div>`; }).join('');
-    phPaintUn();
+    phPaintUn(); phPaintTrash(edit);
     // Kebutuhan & saldo per hari (atau bulan berikutnya dari Plan bulan)
     document.querySelectorAll('#phView [data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (P.phView || 'day'))));
     $('phBasis').hidden = $('phInclUn').closest('label').hidden = P.phView === 'next';
@@ -6310,15 +6310,54 @@
   $('phRows').addEventListener('click', (e) => { const nx = e.target.closest('td[data-nx]'); if (nx) { openNowDetail(nx.dataset.nx); return; } const td = e.target.closest('td.ph-out'); if (td) phOutDialog(td.dataset.c, Number(td.dataset.i)); });
   $('phGrp').addEventListener('change', renderHarian);
   $('phView').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === (P.phView || 'day')) return; P.phView = b.dataset.v; renderHarian(); });
+  /* Hapus MO dari Plotting Harian (sama dengan Hapus di Konfirmasi Produksi): masuk kolom "Hapus" dulu, bisa dikembalikan,
+   * terhapus dari Sheet saat "Simpan perubahan". MO produk → MO ekstraknya ikut dihapus bila tidak dipakai MO lain;
+   * MO ekstrak → MO produk yang memakainya dikosongkan pilihan ekstraknya. */
+  P.phTrash = P.phTrash || new Map();
+  function phDelete(no) {
+    const r = kfGet(no); if (!r) return;
+    const list = [no];
+    if (!kfIsEk(r.code) && r.moEk) {
+      const ek = kfGet(r.moEk), others = kfRows().filter((x) => x.no !== no && x.moEk === r.moEk);
+      if (ek && !others.length) list.push(r.moEk);
+    }
+    list.forEach((x) => {
+      const row = kfGet(x); if (!row) return;
+      P.phTrash.set(x, { row: Object.assign({}, row), saved: P.konf.has(x), draft: P.kfDraft.has(x), with: x !== no ? no : '' });
+      if (P.konf.has(x)) P.kfDel.add(x);
+      P.kfDraft.delete(x);
+      kfRows().filter((y) => y.moEk === x && !list.includes(y.no)).forEach((y) => kfTouch(y.no, { moEk: '' }));
+    });
+    renderHarian(); if (typeof renderKonf === 'function') try { renderKonf(); } catch (e) { /* view lain */ }
+    toast(list.length > 1 ? `${no} dan ekstraknya ${list[1]} dipindah ke Hapus. Klik "Simpan perubahan" untuk menghapus dari Sheet.` : `${no} dipindah ke Hapus. Klik "Simpan perubahan" untuk menghapus dari Sheet.`);
+  }
+  function phRestore(no) {
+    const t = P.phTrash.get(no); if (!t) return;
+    const grp = [no, ...[...P.phTrash].filter(([, v]) => v.with === no).map(([k]) => k)];
+    grp.forEach((x) => { const v = P.phTrash.get(x); if (!v) return; P.kfDel.delete(x); if (v.draft || !v.saved) P.kfDraft.set(x, v.row); else if (v.row.moEk !== (P.konf.get(x) || {}).moEk) P.kfDraft.set(x, v.row); P.phTrash.delete(x); });
+    renderHarian(); toast(`${grp.join(' & ')} dikembalikan.`);
+  }
+  function phPaintTrash(edit) {
+    // buang yang sudah benar-benar terhapus (tersimpan) atau sudah kembali lewat menu lain
+    [...P.phTrash].forEach(([k, v]) => { if (v.saved ? !P.kfDel.has(k) : (P.kfDraft.has(k) || P.phTrash.get(k).done)) P.phTrash.delete(k); });
+    $('phTrash').hidden = !edit;
+    const L = [...P.phTrash].map(([k, v]) => ({ no: k, r: v.row, with: v.with }));
+    $('phTrashInfo').textContent = L.length ? `${L.length} MO · tersimpan saat Simpan perubahan` : 'seret MO ke sini';
+    $('phTrashList').innerHTML = L.map((x) => `<div class="ph-tchip"><s><b>${esc(x.no)}</b> ${esc(x.r.code)}</s><small>${esc(x.r.name || '')}${x.with ? ` · ekstrak untuk ${esc(x.with)}, ikut dihapus` : ''}</small>${x.with ? '' : `<button type="button" class="btn-link" data-restore="${esc(x.no)}">Kembalikan</button>`}</div>`).join('') || '<p class="ph-empty">Seret MO ke sini untuk menghapus.</p>';
+  }
+  $('phTrashList').addEventListener('click', (e) => { const b = e.target.closest('[data-restore]'); if (b) phRestore(b.dataset.restore); });
   function phDateDialog(no) {
     const r = kfGet(no); if (!r) return;
+    const ekDel = !kfIsEk(r.code) && r.moEk && !kfRows().some((x) => x.no !== no && x.moEk === r.moEk) ? r.moEk : '';
     openDialog({
       title: `Tanggal produksi ${no}`, ok: 'Terapkan',
       body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)} · ${fmtQ(r.qty)} ${esc(r.uom)}. Plotting Week ikut tanggal yang dipilih.</p>
         <label class="field"><span>Tanggal produksi</span><input type="date" name="tgl" value="${esc(r.tgl || '')}"></label>
-        <p class="hint">Kosongkan untuk mengembalikan ke "Belum diplot" (week tetap).</p>`,
+        <p class="hint">Kosongkan untuk mengembalikan ke "Belum diplot" (week tetap).</p>
+        <p class="ph-delrow"><button type="button" class="btn btn-ghost btn-sm danger" id="phDelBtn">Hapus MO ini</button><small class="muted">${ekDel ? `MO ekstrak ${esc(ekDel)} ikut dihapus. ` : ''}Masuk kolom Hapus dulu; terhapus dari Sheet saat Simpan perubahan.</small></p>`,
       onSubmit: async (fd) => { phSetDate(no, fd.tgl || ''); return ''; },
     });
+    $('phDelBtn').addEventListener('click', () => { closeDialog(); phDelete(no); });
   }
   function phSetDate(no, tgl) {
     if (!tgl) { kfTouch(no, { tgl: '' }); renderHarian(); return; }
@@ -6371,7 +6410,7 @@
   $('phBoard').addEventListener('dragstart', phDragStart); $('phBoard').addEventListener('dragend', phDragEnd);
   $('phBoard').addEventListener('dragover', (e) => {
     const d = e.target.closest('.ph-day'); if (!d || !(P.edit && P.hasKonf)) return;
-    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    e.preventDefault(); e.dataTransfer.dropEffect = d.id === 'phTrash' ? 'copy' : 'move';
     document.querySelectorAll('.ph-day.is-over').forEach((x) => { if (x !== d) x.classList.remove('is-over'); });
     d.classList.add('is-over');
   });
@@ -6380,6 +6419,7 @@
     const d = e.target.closest('.ph-day'); if (!d) return;
     e.preventDefault(); d.classList.remove('is-over');
     const no = e.dataTransfer.getData('text/plain'); if (!no || !(P.edit && P.hasKonf)) return;
+    if (d.id === 'phTrash') { phDelete(no); return; }
     const r = kfGet(no); if (!r || (r.tgl || '') === d.dataset.day) return;
     phSetDate(no, d.dataset.day);
     toast(d.dataset.day ? `${no} → ${dayLbl(d.dataset.day)}` : `${no} dikembalikan ke Belum diplot`);

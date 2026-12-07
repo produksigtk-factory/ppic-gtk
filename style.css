@@ -2576,3 +2576,15 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .rv-table td small { display: block; }
 .rv-c { cursor: pointer; }
 @media (max-width: 760px) { .rv-in { grid-template-columns: 1fr; } }
+
+/* Plotting Harian: kolom Hapus (mode edit) */
+.ph-board.is-edit { grid-template-columns: minmax(0, 1fr) 260px 150px; }
+.ph-board .ph-trash { height: var(--ph-h); min-height: 0; border-style: dashed; border-color: #e3a5a0; background: #fff7f6; }
+.ph-board .ph-trash .ph-dh b { color: #b3261e; }
+.ph-board .ph-trash.is-over { background: #fde3e0; border-color: #b3261e; }
+.ph-tchip { display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; border: 1px solid #f0c9c5; border-radius: 7px; background: #fff; font-size: 11.5px; flex-shrink: 0; }
+.ph-tchip s { color: #8c4a45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-tchip small { color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-tchip .btn-link { align-self: flex-start; font-size: 11px; }
+.ph-delrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 900px) { .ph-board.is-edit { grid-template-columns: 1fr; } }
