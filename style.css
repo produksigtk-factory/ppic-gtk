@@ -2595,3 +2595,30 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .pr-table tr.pr-ket:not(:last-child) td { border-bottom: 1px dotted #999; }
 .pr-table tbody.pr-grp { break-inside: avoid; page-break-inside: avoid; }
 @media print { .pr-table tr.pr-ket td { background: #f3f3f1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Formulir PR format Baru: tabel mini keterangan (Kebutuhan / bulan · OS PO: datang · Mulai kurang) */
+.prk { display: grid; grid-template-columns: 30% 46% 24%; gap: 0; font-size: 11.5px; line-height: 1.35; }
+.prk-c { padding: 1px 8px; border-left: 1px solid #c9c9c4; min-width: 0; }
+.prk-c:first-child { border-left: 0; padding-left: 2px; }
+.prk-h { display: block; font-size: 10.5px; color: #555; font-weight: 600; margin-bottom: 1px; }
+.prk table { border-collapse: collapse; width: auto; }
+.prk td { border: 0 !important; padding: 0 14px 0 0 !important; height: auto !important; vertical-align: top; white-space: nowrap; background: transparent !important; }
+.prk td.num { text-align: right; }
+.prk .prk-tag { color: #666; font-size: 10.5px; }
+.prk .prk-late { color: #b3261e; }
+.prk .prk-bad { color: #b3261e; }
+.prk .prk-ok { color: #1d6b3a; }
+.prk small { display: block; color: #555; font-size: 10.5px; }
+.prk .prk-none { color: #777; }
+.pr-ketfoot { font-size: 11px; color: #444; margin: 4px 0 0; }
+.prk-foot { display: block; font-size: 10.5px; color: #666; margin-top: 2px; }
+/* dialog Tambah / Ubah PR */
+#prEdRows tr.pr-infor td { padding: 2px 6px 6px; background: #f7f8f5; border-top: 0; }
+#prEdRows tr.pr-infor .prk { max-width: 900px; }
+/* Rekap PR: pilihan format */
+.pr-fmtsw { display: inline-flex; margin-left: 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; vertical-align: middle; }
+.pr-fmtsw button { border: 0; background: #fff; font: inherit; font-size: 11px; padding: 1px 7px; cursor: pointer; color: var(--muted); }
+.pr-fmtsw button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+
+.prk b.prk-bad, .prk b.prk-late { color: #b3261e !important; } .prk b.prk-ok { color: #1d6b3a !important; }
+@media print { .prk b.prk-bad, .prk b.prk-late, .prk b.prk-ok { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

@@ -31,6 +31,7 @@ const CONFIG = {
   PR_ARSIP_SHEET: 'PR_ARSIP',      // PDF arsip PR (Formulir + Lampiran Perhitungan + Status PO + Lampiran), disimpan di folder Drive 'Arsip PR - PPIC GTK'
   PR_ARSIP_FOLDER: 'Arsip PR - PPIC GTK',
   PR_STATUS_SHEET: 'PR_STATUS_PO',
+  PR_FORMAT_SHEET: 'PR_FORMAT',     // format cetak Formulir PR per Kode PR (lama / baru)
   PR_HITUNG_SHEET: 'PR_HITUNG',     // Lampiran Perhitungan per material (JSON), dibekukan saat PR disimpan  // status PO outstanding per material, dibekukan saat PR disimpan (untuk Lampiran Status PO)    // daftar lampiran per Kode PR; file gambar disimpan di Google Drive (folder PR_LAMP_FOLDER)
   PR_LAMP_FOLDER: 'Lampiran PR - PPIC GTK',   // dibuat otomatis di folder yang sama dengan Sheet MONITORING PO (tidak dibagikan publik)
 };
@@ -81,6 +82,7 @@ function doGet(e) {
     prStatus: readPrStatus_(ss),
     prHitung: readPrHitung_(ss),
     prArsip: readPrArsip_(ss, tz),
+    prFormat: readPrFormat_(ss),
     readAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'),
   };
   putBig_(cache, 'po_main', out, 300);
@@ -185,6 +187,12 @@ function doPost(e) {
       const d = body.data || {};
       deletePr_(ss, str_(d.kodePr), Number(d.n), user, stamp, tz);
       return json_({ ok: true, time: stamp, pr: readPr_(ss, tz), prStatus: readPrStatus_(ss), prHitung: readPrHitung_(ss), editLog: readEditLog_(ss, tz, 300) });
+    }
+    if (action === 'setPrFormat') {
+      const d = body.data || {};
+      setPrFormat_(ss, str_(d.kodePr), str_(d.format), user, stamp);
+      logEdit_(ss, [[stamp, user, 'Format cetak PR', str_(d.kodePr), '', 'Format', '', str_(d.format)]]);
+      return json_({ ok: true, time: stamp, prFormat: readPrFormat_(ss), editLog: readEditLog_(ss, tz, 300) });
     }
     if (action === 'refreshPrStatus') {
       const d = body.data || {};
@@ -1296,4 +1304,27 @@ function buildMonitorSheet_(ss, tz) {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+/* ---------- Format cetak Formulir PR (tab PR_FORMAT): KODE PR | FORMAT (lama/baru) | DIUBAH | OLEH ---------- */
+const PRF_HEAD = ['KODE PR', 'FORMAT', 'DIUBAH', 'OLEH'];
+function readPrFormat_(ss) {
+  const sh = ss.getSheetByName(CONFIG.PR_FORMAT_SHEET);
+  if (!sh) return [];
+  return readRows_(sh, PRF_HEAD.length).map(r => r.map(x => String(x === null || x === undefined ? '' : x)));
+}
+function setPrFormat_(ss, kodePr, format, user, stamp) {
+  if (!kodePr || (format !== 'lama' && format !== 'baru')) throw new Error('Kode PR / format tidak valid.');
+  let sh = ss.getSheetByName(CONFIG.PR_FORMAT_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(CONFIG.PR_FORMAT_SHEET);
+    sh.getRange('A:D').setNumberFormat('@');
+    sh.getRange(1, 1, 1, PRF_HEAD.length).setValues([PRF_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const rows = readPrFormat_(ss), i = rows.findIndex(r => r[0] === kodePr), v = [[kodePr, format, stamp, user || '']];
+  if (i >= 0) sh.getRange(i + 2, 1, 1, PRF_HEAD.length).setNumberFormat('@').setValues(v);
+  else sh.getRange(sh.getLastRow() + 1, 1, 1, PRF_HEAD.length).setNumberFormat('@').setValues(v);
+  clearMainCache_();
 }
