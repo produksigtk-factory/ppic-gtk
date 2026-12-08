@@ -7828,7 +7828,7 @@
       if (h === undefined) {
         try {
           const lt = PRM() === 'lt' || prLtOn(k); let d = null;
-          if (lt) d = ltCalc(k);
+          if (lt) { const L = ltCalc(k); d = L ? Object.assign({ v: 'lt' }, L) : null; }
           else { const pt = prPatch(k, r.tb, D), ok = pt && !pt.wait && !pt.none; d = prCalc(k, 'all', [], { pool: true, patch: ok ? pt : null }); if (d && ok) d.patch = pt; }
           const K = d ? prKetData(d, prOsObjs(k), todayStr()) : null;
           h = K ? prKetHtml(K) + (K.star || K.l6m ? `<small class="prk-foot">${K.star ? `* bulan depan belum ada plan: ${esc(K.star)}` : ''}${K.star && K.l6m ? ' · ' : ''}${K.l6m ? `L6M = rata-rata SO ${esc(K.l6m)}` : ''}</small>` : '') : '';
