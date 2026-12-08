@@ -10490,7 +10490,7 @@
       if (P2.some((x) => !x.plan) && (d.avgMs || []).length) K.l6m = `${monShort(d.avgMs[0])}–${monShort(d.avgMs[d.avgMs.length - 1])}`;
       const c = P2.find((x) => x.sal < -1e-9), last = P2[P2.length - 1];
       K.kur = c ? `${monShort(c.b)} ${c.b.slice(2, 4)}` : `Cukup s/d ${last ? `${monShort(last.b)} ${last.b.slice(2, 4)}` : '–'}`; K.ok = !c;
-      if (d.habis) K.kur2 = `< stok pengaman ±${fmtDate(d.habis)}`;
+      if (d.habis) { K.kur2 = `< stok pengaman ±${fmtDate(d.habis)}`; K.habisD = d.habis; }
     } else if (d && Array.isArray(d.cols)) {
       const M = new Map();
       d.cols.forEach((c) => { const key = String(c.de || c.d || '').slice(0, 7); if (!key) return; const o = M.get(key) || { v: 0, p: false }; o.v += (Number(c.need) || 0) + (Number(c.add) || 0); if (c.kind === 'p') o.p = true; M.set(key, o); });
@@ -10499,7 +10499,7 @@
       if (pt && [...M.values()].some((o) => o.p)) K.star = `${pt.pct}% ${pt.src === 'l6m' ? 'L6M' : 'Forecast'}`;
       const c = d.cols.find((x) => (Number(x.sal) || 0) < -1e-9), last = d.cols[d.cols.length - 1];
       if ((Number(d.stok) || 0) < -1e-9) { K.kur = 'Sudah kurang'; K.kur2 = 'stok terkini minus'; }
-      else if (c) { K.kur = String(c.l || '').replace(/\*$/, '').replace(/\s*\(sisa\)/, ''); K.kur2 = c.d ? `${fmtDate(c.d)}${c.de && c.de !== c.d ? ' – ' + fmtDate(c.de) : ''}` : ''; }
+      else if (c) { K.kur = String(c.l || '').replace(/\*$/, '').replace(/\s*\(sisa\)/, ''); K.kurD = c.d ? [c.d, c.de && c.de !== c.d ? c.de : ''] : null; K.kur2 = c.d ? `${fmtDate(c.d)}${c.de && c.de !== c.d ? ' – ' + fmtDate(c.de) : ''}` : ''; }
       else { const lm = last ? String(last.de || last.d || '').slice(0, 7) : ''; K.kur = `Cukup s/d ${lm ? `${monShort(lm)} ${lm.slice(2, 4)}` : '–'}`; K.ok = true; }
     }
     if (Array.isArray(os)) {
@@ -10515,12 +10515,14 @@
     }
     return K;
   }
-  // Versi satu baris (Formulir PR tercetak): ringkas, menyambung ke samping
-  function prKetLine(K) {
-    const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
-    const keb = K.keb.length ? K.keb.map((x) => `${esc(x.m)}${x.tag === '*' ? '*' : ''}${x.tag && x.tag !== '*' ? ` <i>${esc(x.tag)}</i>` : ''} ${n(x.v)}`).join(' · ') : '–';
-    const os = !K.hasOs ? '–' : K.os.length ? K.os.map((x) => `${esc(x.d)} ${n(x.q)} ${esc(x.po)}${x.late ? ' <b class="prk-late">TELAT</b>' : ''}`).join(' · ') + (K.more ? ` · +${K.more} lain` : '') : 'tidak ada PO gantung';
-    const kur = K.kur ? `<b class="${K.ok ? 'prk-ok' : 'prk-bad'}">${esc(K.kur)}</b>${K.kur2 ? ` (${esc(K.kur2)})` : ''}` : '–';
+  // Versi satu baris (Formulir PR tercetak) — aman dibaca hitam putih: tanggal dd/mm/yy → qty + satuan, No PO & status dalam kurung
+  function prKetLine(K, uom) {
+    const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0', u = uom ? ' ' + esc(uom) : '';
+    const dmy = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : ''; };
+    const keb = K.keb.length ? K.keb.map((x) => `${esc(x.m.replace(' ', "'"))}${x.tag === '*' ? '*' : ''}${x.tag && x.tag !== '*' ? ` (${esc(x.tag)})` : ''} = ${n(x.v)}${u}`).join(' · ') : '–';
+    const os = !K.hasOs ? '–' : K.os.length ? K.os.map((x) => { const dd = /^\d{4}-/.test(x.k) ? dmy(x.k) : esc(x.d); return `${dd} → ${n(x.q)}${u} (${esc(x.po)}${x.late ? ', <b>TELAT</b>' : ''})`; }).join(' · ') + (K.more ? ` · +${K.more} jadwal lain` : '') : 'tidak ada PO gantung';
+    const kur2 = K.kurD ? `${dmy(K.kurD[0])}${K.kurD[1] ? ' – ' + dmy(K.kurD[1]) : ''}` : K.habisD ? `< stok pengaman ±${dmy(K.habisD)}` : K.kur2;
+    const kur = K.kur ? `<b>${esc(String(K.kur).replace(/ (\d{2})$/, "'$1"))}</b>${kur2 ? ` (${esc(kur2)})` : ''}` : '–';
     return `<div class="prk-line"><span><b>Kebutuhan:</b> ${keb}</span><span><b>OS PO:</b> ${os}</span><span><b>Mulai kurang:</b> ${kur}</span></div>`;
   }
   function prKetHtml(K) {
@@ -10560,11 +10562,12 @@
       body = rows.map((r, i) => {
         if (!r) return `<tbody class="pr-grp"><tr><td class="pr-no">${i + 1}</td><td></td><td></td><td></td>${PR_NUM.map(() => '<td class="pr-n">-</td>').join('')}<td></td></tr></tbody>`;
         const K = ket ? ket(r) : null, nt = String(r.note || '').trim(), dk = ` data-kode="${esc(String(r.kode || '').trim())}"`;
+        const mu = ((MRP.master && MRP.master.get(String(r.kode || '').trim())) || {}).uom, uom = mu ? (normU(mu) === 'kg' ? 'kg' : normU(mu) === 'pcs' ? 'pcs' : mu) : (/^pm/i.test(r.jenis || '') ? 'pcs' : /^(rm|ekstrak)/i.test(r.jenis || '') ? 'kg' : '');
         if (K && K.star) star = K.star; if (K && K.l6m) l6m = K.l6m;
         const nr = 1 + (K ? 1 : 0) + (nt ? 1 : 0);
         return `<tbody class="pr-grp"><tr class="pr-mrow${nr > 1 ? ' has-ket' : ''}"${dk}><td class="pr-no"${nr > 1 ? ` rowspan="${nr}"` : ''}>${i + 1}</td><td class="pr-kode">${esc(r.kode)}</td><td class="pr-nama">${esc(r.nama)}</td><td class="pr-jenis">${esc(r.jenis)}</td>
           ${PR_NUM.map((k) => `<td class="pr-n">${prNumTxt(r[k])}</td>`).join('')}<td class="pr-kirim">${prKirimLines(r.kirim).map(esc).join('<br>')}</td></tr>
-          ${K ? `<tr class="pr-ket"${dk}><td colspan="${span}">${prKetLine(K)}</td></tr>` : ''}${nt ? `<tr class="pr-ket pr-ketn"${dk}><td colspan="${span}"><b>Note:</b> ${esc(nt)}</td></tr>` : ''}</tbody>`;
+          ${K ? `<tr class="pr-ket"${dk}><td colspan="${span}">${prKetLine(K, uom)}</td></tr>` : ''}${nt ? `<tr class="pr-ket pr-ketn"${dk}><td colspan="${span}"><b>Note:</b> ${esc(nt)}</td></tr>` : ''}</tbody>`;
       }).join('');
       if (star || l6m) foot2 = `<p class="pr-ketfoot">${star ? `* Bulan depan belum ada plan: ${esc(star)} (L6M bila Forecast tidak ada / terlalu besar).` : ''}${star && l6m ? ' · ' : ''}${l6m ? `L6M = rata-rata SO 6 bulan terakhir (${esc(l6m)}); rincian di Lampiran Perhitungan.` : ''}</p>`;
     }
