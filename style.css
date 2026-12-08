@@ -2630,3 +2630,10 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .phd-t th:nth-child(1) { width: 120px; } .phd-t th:nth-child(2) { width: 120px; } .phd-t th:nth-child(4) { width: 130px; } .phd-t th:nth-child(5) { width: 150px; }
 .phd-t .kfd-res small { display: block; }
 .phd-t th:nth-child(6) { width: auto; } .phd-t th:nth-child(3) { width: 22%; }
+
+/* Formulir PR (format Baru): keterangan satu baris */
+.prk-line { font-size: 11px; line-height: 1.35; }
+.prk-line > span + span::before { content: '|'; margin: 0 8px; color: #999; }
+.prk-line i { font-style: normal; color: #666; font-size: 10.5px; }
+.prk-line b.prk-bad, .prk-line b.prk-late { color: #b3261e !important; } .prk-line b.prk-ok { color: #1d6b3a !important; }
+.pr-table tr.pr-ket td { padding-top: 2px; padding-bottom: 2px; }

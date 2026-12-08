@@ -10515,6 +10515,14 @@
     }
     return K;
   }
+  // Versi satu baris (Formulir PR tercetak): ringkas, menyambung ke samping
+  function prKetLine(K) {
+    const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
+    const keb = K.keb.length ? K.keb.map((x) => `${esc(x.m)}${x.tag === '*' ? '*' : ''}${x.tag && x.tag !== '*' ? ` <i>${esc(x.tag)}</i>` : ''} ${n(x.v)}`).join(' · ') : '–';
+    const os = !K.hasOs ? '–' : K.os.length ? K.os.map((x) => `${esc(x.d)} ${n(x.q)} ${esc(x.po)}${x.late ? ' <b class="prk-late">TELAT</b>' : ''}`).join(' · ') + (K.more ? ` · +${K.more} lain` : '') : 'tidak ada PO gantung';
+    const kur = K.kur ? `<b class="${K.ok ? 'prk-ok' : 'prk-bad'}">${esc(K.kur)}</b>${K.kur2 ? ` (${esc(K.kur2)})` : ''}` : '–';
+    return `<div class="prk-line"><span><b>Kebutuhan:</b> ${keb}</span><span><b>OS PO:</b> ${os}</span><span><b>Mulai kurang:</b> ${kur}</span></div>`;
+  }
   function prKetHtml(K) {
     const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
     const keb = K.keb.length ? `<table>${K.keb.map((x) => `<tr><td>${esc(x.m)}${x.tag === '*' ? '*' : ''}</td>${x.tag && x.tag !== '*' ? `<td class="prk-tag">${esc(x.tag)}</td>` : '<td></td>'}<td class="num">${n(x.v)}</td></tr>`).join('')}</table>` : '<span class="prk-none">–</span>';
@@ -10556,7 +10564,7 @@
         const nr = 1 + (K ? 1 : 0) + (nt ? 1 : 0);
         return `<tbody class="pr-grp"><tr class="pr-mrow${nr > 1 ? ' has-ket' : ''}"${dk}><td class="pr-no"${nr > 1 ? ` rowspan="${nr}"` : ''}>${i + 1}</td><td class="pr-kode">${esc(r.kode)}</td><td class="pr-nama">${esc(r.nama)}</td><td class="pr-jenis">${esc(r.jenis)}</td>
           ${PR_NUM.map((k) => `<td class="pr-n">${prNumTxt(r[k])}</td>`).join('')}<td class="pr-kirim">${prKirimLines(r.kirim).map(esc).join('<br>')}</td></tr>
-          ${K ? `<tr class="pr-ket"${dk}><td colspan="${span}">${prKetHtml(K)}</td></tr>` : ''}${nt ? `<tr class="pr-ket pr-ketn"${dk}><td colspan="${span}"><b>Note:</b> ${esc(nt)}</td></tr>` : ''}</tbody>`;
+          ${K ? `<tr class="pr-ket"${dk}><td colspan="${span}">${prKetLine(K)}</td></tr>` : ''}${nt ? `<tr class="pr-ket pr-ketn"${dk}><td colspan="${span}"><b>Note:</b> ${esc(nt)}</td></tr>` : ''}</tbody>`;
       }).join('');
       if (star || l6m) foot2 = `<p class="pr-ketfoot">${star ? `* Bulan depan belum ada plan: ${esc(star)} (L6M bila Forecast tidak ada / terlalu besar).` : ''}${star && l6m ? ' · ' : ''}${l6m ? `L6M = rata-rata SO 6 bulan terakhir (${esc(l6m)}); rincian di Lampiran Perhitungan.` : ''}</p>`;
     }
