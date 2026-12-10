@@ -2637,3 +2637,8 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .prk-line i { font-style: normal; color: #666; font-size: 10.5px; }
 .prk-line b.prk-bad, .prk-line b.prk-late { color: #b3261e !important; } .prk-line b.prk-ok { color: #1d6b3a !important; }
 .pr-table tr.pr-ket td { padding-top: 2px; padding-bottom: 2px; }
+
+.phd-t tr.phd-del td { background: #fff3f2; }
+.phd-t tr.phd-del td.mono, .phd-t tr.phd-del td:nth-child(2), .phd-t tr.phd-del td:nth-child(3) { text-decoration: line-through; color: #8c4a45; }
+.phd-t tr.phd-del input { opacity: .5; }
+.phd-t th:nth-child(7) { width: 54px; }

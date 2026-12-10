@@ -6359,25 +6359,28 @@
     const D = { rows: inDay.filter((r) => !dep.has(r.no)).map((r) => ({ no: r.no, code: r.code, bom: r.bom, q: inQ(r), q0: inQ(r), tgl: day, ek: r.moEk || '' })) };
     const kgOf = (p) => (p && !p.err ? (p.uom === 'Kg' ? p.qty : Number(p.c.kg) || 0) : 0);
     const before = inDay.filter((r) => !dep.has(r.no)).reduce((t, r) => t + (r.kg !== '' && r.kg !== undefined ? Number(r.kg) || 0 : normU(r.uom) === 'kg' ? Number(r.qty) || 0 : 0), 0);
-    const planOf = (x) => (String(x.q || '').trim() === '' || Number(String(x.q).replace(',', '.')) === 0 ? { del: true } : kfDayPlan({ code: x.code, qty: x.q }, x.bom));
-    const res = (x) => { if (!String(x.code || '').trim()) return ''; const p = planOf(x); if (p && p.del) return x.no ? '<span class="pl-bad">dihapus (ke kolom Hapus)</span>' : ''; return p ? (p.err ? `<span class="pl-bad">${esc(p.err)}</span>` : p.txt) : ''; };
+    const planOf = (x) => (x.del || String(x.q || '').trim() === '' || Number(String(x.q).replace(',', '.')) === 0 ? { del: true } : kfDayPlan({ code: x.code, qty: x.q }, x.bom));
+    const ekNote = (x) => { if (!x.ek || !dep.has(x.ek)) return ''; const shared = users(x.ek).some((u) => u.no !== x.no);
+      return `<small class="muted">ekstrak ${esc(x.ek)} ${x.del ? (shared ? 'tetap (dipakai MO lain)' : 'ikut dihapus') : 'ikut menyesuaikan'}</small>`; };
+    const res = (x) => { if (!String(x.code || '').trim()) return ''; const p = planOf(x); if (p && p.del) return x.no ? '<span class="pl-bad">akan dihapus (ke kolom Hapus)</span>' : ''; return p ? (p.err ? `<span class="pl-bad">${esc(p.err)}</span>` : p.txt) : ''; };
     const unitOf = (code) => (kfIsEk(code) ? 'kg' : planUnit(code) === 'pcs' ? 'pcs' : 'kg');
-    const rowHtml = (x, i) => `<tr data-i="${i}"><td class="mono">${x.no ? esc(x.no) : '<i class="muted">baru</i>'}</td>
+    const rowHtml = (x, i) => `<tr data-i="${i}"${x.del ? ' class="phd-del"' : ''}><td class="mono">${x.no ? esc(x.no) : '<i class="muted">baru</i>'}</td>
       <td>${x.no ? `<b>${esc(x.code)}</b>` : `<input data-k="code" list="phDayCodes" value="${esc(x.code)}" autocomplete="off" aria-label="Kode produk baris ${i + 1}" placeholder="SKU">`}</td>
       <td class="kfd-nm">${esc(codes.get(String(x.code || '').trim()) || (MRP.master.get(String(x.code || '').trim()) || {}).name || '')}</td>
       <td><input data-k="q" value="${esc(x.q)}" inputmode="decimal" aria-label="Qty baris ${i + 1}" placeholder="${unitOf(x.code)}"> <small class="muted">${unitOf(x.code)}</small></td>
       <td><input data-k="tgl" type="date" value="${esc(x.tgl)}" aria-label="Tanggal baris ${i + 1}"></td>
-      <td class="kfd-res">${res(x)}${x.ek && dep.has(x.ek) ? `<small class="muted">ekstrak ${esc(x.ek)} ikut menyesuaikan</small>` : ''}</td></tr>`;
+      <td class="kfd-res">${res(x)}${ekNote(x)}</td>
+      <td>${x.del ? `<button type="button" class="btn-link" data-undel="${i}">Batal</button>` : `<button type="button" class="btn-link danger" data-del="${i}" title="Hapus MO ini" aria-label="Hapus baris ${i + 1}">×</button>`}</td></tr>`;
     const sumUp = () => { const after = D.rows.filter((x) => x.tgl === day).reduce((t, x) => { const p = planOf(x); return t + (p && !p.del ? kgOf(p) : 0); }, 0)
       + inDay.filter((r) => dep.has(r.no)).reduce((t, r) => t + 0, 0);
-      const b = $('dlgBody').querySelector('#phDaySum'); if (b) b.innerHTML = `Total produk di ${esc(dayLbl(day))}: <b>${fmtKg(Math.round(before * 100) / 100)} kg</b> → <b>${fmtKg(Math.round(after * 100) / 100)} kg</b> <span class="muted">(belum termasuk MO ekstrak)</span>`; };
+      const b = $('dlgBody').querySelector('#phDaySum'); if (b) b.innerHTML = `Total produk di ${esc(dayLbl(day))}: <b>${fmtKg(Math.round(before * 100) / 100)} kg</b> → <b>${fmtKg(Math.round(after * 100) / 100) || '0'} kg</b> <span class="muted">(belum termasuk MO ekstrak)</span>`; };
     const paint = () => { $('dlgBody').querySelector('#phDayRows').innerHTML = D.rows.map(rowHtml).join(''); sumUp(); };
     openDialog({
       title: `Edit produksi · ${dayLbl(day)} ${day.slice(0, 4)}`, ok: 'Terapkan', wide: 'x',
       body: `<p class="dlg-lead">Ubah qty dalam <b>kg</b> (Banded/KIT dalam pcs): pcs dihitung otomatis dari BoM MO. Kosongkan / isi 0 untuk menghapus MO. Ganti tanggal untuk memindah MO ke hari lain. MO ekstrak ikut menyesuaikan otomatis.</p>
-        <div class="table-wrap"><table class="po-table kfd-t phd-t"><thead><tr><th>No MO</th><th>Kode</th><th>Nama</th><th>Qty</th><th>Tanggal</th><th>Hasil</th></tr></thead><tbody id="phDayRows"></tbody></table></div>
+        <div class="table-wrap"><table class="po-table kfd-t phd-t"><thead><tr><th>No MO</th><th>Kode</th><th>Nama</th><th>Qty</th><th>Tanggal</th><th>Hasil</th><th></th></tr></thead><tbody id="phDayRows"></tbody></table></div>
         ${dep.size ? `<p class="hint">MO ekstrak di hari ini (${[...dep].map(esc).join(', ')}) tidak diisi sendiri: qty-nya = jumlah kebutuhan MO yang memakainya.</p>` : ''}
-        <button type="button" class="btn btn-ghost btn-sm" id="phDayAdd">Tambah produk</button>
+        <div class="rv-btns"><button type="button" class="btn btn-ghost btn-sm" id="phDayAdd">Tambah produk</button><button type="button" class="btn btn-ghost btn-sm danger" id="phDayDelAll">Hapus semua MO hari ini</button></div>
         <p class="check" id="phDaySum"></p>
         <datalist id="phDayCodes">${[...codes].map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('')}</datalist>`,
       onSubmit: async () => {
@@ -6417,12 +6420,18 @@
     });
     paint();
     const body = $('dlgBody');
+    body.querySelector('#phDayDelAll').addEventListener('click', () => { D.rows = D.rows.filter((x) => x.no || String(x.code || '').trim()); D.rows.forEach((x) => { if (x.no && x.tgl === day) x.del = true; }); D.rows = D.rows.filter((x) => x.no); paint(); });
+    body.querySelector('#phDayRows').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del]'), u = e.target.closest('[data-undel]');
+      if (b) { const x = D.rows[Number(b.dataset.del)]; if (x.no) x.del = true; else D.rows.splice(Number(b.dataset.del), 1); paint(); }
+      if (u) { D.rows[Number(u.dataset.undel)].del = false; paint(); }
+    });
     body.querySelector('#phDayAdd').addEventListener('click', () => { D.rows.push({ no: '', code: '', bom: '', q: '', q0: '', tgl: day, ek: '' }); paint(); const x = body.querySelector(`#phDayRows tr[data-i="${D.rows.length - 1}"] [data-k=code]`); if (x) x.focus(); });
     body.addEventListener('input', (e) => {
       const inp = e.target.closest('#phDayRows [data-k]'); if (!inp) return;
       const tr = inp.closest('tr'), x = D.rows[Number(tr.dataset.i)]; x[inp.dataset.k] = inp.value;
       tr.querySelector('.kfd-nm').textContent = codes.get(String(x.code || '').trim()) || (MRP.master.get(String(x.code || '').trim()) || {}).name || '';
-      tr.querySelector('.kfd-res').innerHTML = res(x) + (x.ek && dep.has(x.ek) ? `<small class="muted">ekstrak ${esc(x.ek)} ikut menyesuaikan</small>` : '');
+      tr.querySelector('.kfd-res').innerHTML = res(x) + ekNote(x);
       sumUp();
     });
   }
