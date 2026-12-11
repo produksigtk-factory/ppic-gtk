@@ -10225,18 +10225,20 @@
     return { today: B.today, cur: B.cur, stockDate: B.d0, mats: codes.map((code) => {
       const m = MRP.master.get(code) || {}, c = prCalc(code, 'all', [], { pool: true }), o = B.M.get(code);
       if (!c) return { code, name: m.name || '', uom: m.uom || '', missing: true };
-      const idx = c.cols.map((x, i) => (String(x.de || x.d || '').slice(0, 7) === B.cur ? i : -1)).filter((i) => i >= 0), inCur = new Set(idx);
-      const moRow = (x) => { const r = KR.get(x.ref) || {}; return { mo: x.ref, sku: x.sku, skuName: nm(x.sku), tgl: r.tgl || '', bulan: r.bulan || '', week: r.week || '', qtyMo: Number(r.qty) || 0, uomMo: r.uom || '', kg: r.kg === '' || r.kg === undefined ? null : Number(r.kg), bom: r.bom || '', mat: R3(x.q), col: x.i >= 0 && c.cols[x.i] ? c.cols[x.i].l : '' }; };
+      const nx = (() => { const [y, mm] = B.cur.split('-').map(Number); return mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, '0')}`; })();
+      const monOf = (i) => String(c.cols[i].de || c.cols[i].d || '').slice(0, 7);
+      const idx = c.cols.map((x, i) => ([B.cur, nx].includes(monOf(i)) ? i : -1)).filter((i) => i >= 0), inCur = new Set(idx);
+      const moRow = (x) => { const r = KR.get(x.ref) || {}; return { mo: x.ref, sku: x.sku, skuName: nm(x.sku), tgl: r.tgl || '', bulan: r.bulan || '', week: r.week || '', qtyMo: Number(r.qty) || 0, uomMo: r.uom || '', kg: r.kg === '' || r.kg === undefined ? null : Number(r.kg), bom: r.bom || '', mat: R3(x.q), col: x.i >= 0 && c.cols[x.i] ? c.cols[x.i].l : '', mon: x.i >= 0 && c.cols[x.i] ? monOf(x.i) : '' }; };
       const mosFut = o ? o.mos.filter((x) => !x.past && inCur.has(x.i)).map(moRow) : [];
       const mosPast = o ? o.mos.filter((x) => x.past).map(moRow) : [];
       const planRem = [];
-      if (o && o.skuP) o.skuP.forEach((arr, sku) => idx.forEach((i) => { const q = arr[i] || 0; if (q > 1e-9) planRem.push({ sku, skuName: nm(sku), col: c.cols[i].l, d: c.cols[i].d, de: c.cols[i].de, mat: R3(q) }); }));
+      if (o && o.skuP) o.skuP.forEach((arr, sku) => idx.forEach((i) => { const q = arr[i] || 0; if (q > 1e-9) planRem.push({ sku, skuName: nm(sku), col: c.cols[i].l, d: c.cols[i].d, de: c.cols[i].de, mon: monOf(i), mat: R3(q) }); }));
       const po = prOsList(code).map((x) => ({ po: x[0], supplier: x[1], tglPo: x[2], qty: x[3], rec: x[4], sisa: x[5], uom: x[6], jadwal: x[7], status: x[8] }));
       const pr = ((PRP.get(code) || {}).det || []).map((x) => ({ kodePr: x.kodePr, tanggal: x.tanggal, q: x.q, kirim: x.kirim }));
       const add = (P.kurang || []).filter((x) => x.code === code && x.tgl && x.tgl > B.today && String(x.tgl).slice(0, 7) === B.cur).map((x) => ({ tgl: x.tgl, q: x.qty, ket: x.ket || x.note || '' }));
       return { code, name: m.name || '', uom: m.uom || '', kat: m.kat || '', stok: R3(c.stok), awal: R3(c.awal), koreksi: R3(c.koreksi), gantung: R3(c.gantung), incPast: R3(c.incPast), pakaiPast: R3(c.pakaiPast), addPast: R3(c.addPast),
         poLate: R3(c.poLate), poNone: R3(c.poNone), mosFut, mosPast, planRem, po, pr, add,
-        weeks: idx.map((i) => { const x = c.cols[i]; return { l: x.l, d: x.d, de: x.de, need: R3(x.need), add: R3(x.add), poS: R3(x.poS), sal: R3(x.sal) }; }) };
+        weeks: idx.map((i) => { const x = c.cols[i]; return { l: x.l, d: x.d, de: x.de, mon: monOf(i), kind: x.kind, need: R3(x.need), add: R3(x.add), poS: R3(x.poS), sal: R3(x.sal) }; }), next: nx };
     }) };
   };
   const prOsSum = (kode) => prOsList(kode).reduce((t, x) => t + (Number(x[5]) || 0), 0);
