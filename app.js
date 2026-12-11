@@ -10215,6 +10215,30 @@
         return [x.po, x.supplier, x.date, x.qty, x.rec, x.sisa, x.uom, pend.join('; '), st];
       });
   }
+  /* Data laporan material (dipakai untuk menyiapkan laporan Excel; hanya membaca, tidak mengubah apa pun).
+   * window.PPIC_MATREPORT(['14210', ...]) → stok terkini (sudah potong MO s/d hari ini), kebutuhan sisa bulan berjalan per MO / sisa plan,
+   * OS PO (telat & terjadwal), PR belum PO, saldo per week. Angka = mesin yang sama dengan Proyeksi Stok / Perlu Buka PO. */
+  window.PPIC_MATREPORT = async (codes) => {
+    if (!(await mrpReady())) throw new Error('Data MRP belum siap');
+    const B = stkBase(), KR = new Map(kfRows().map((r) => [r.no, r])), PRP = prpMap(), R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
+    const nm = (c) => ((P.skus.get(c) || {}).name || (MRP.master.get(c) || {}).name || '');
+    return { today: B.today, cur: B.cur, stockDate: B.d0, mats: codes.map((code) => {
+      const m = MRP.master.get(code) || {}, c = prCalc(code, 'all', [], { pool: true }), o = B.M.get(code);
+      if (!c) return { code, name: m.name || '', uom: m.uom || '', missing: true };
+      const idx = c.cols.map((x, i) => (String(x.de || x.d || '').slice(0, 7) === B.cur ? i : -1)).filter((i) => i >= 0), inCur = new Set(idx);
+      const moRow = (x) => { const r = KR.get(x.ref) || {}; return { mo: x.ref, sku: x.sku, skuName: nm(x.sku), tgl: r.tgl || '', bulan: r.bulan || '', week: r.week || '', qtyMo: Number(r.qty) || 0, uomMo: r.uom || '', kg: r.kg === '' || r.kg === undefined ? null : Number(r.kg), bom: r.bom || '', mat: R3(x.q), col: x.i >= 0 && c.cols[x.i] ? c.cols[x.i].l : '' }; };
+      const mosFut = o ? o.mos.filter((x) => !x.past && inCur.has(x.i)).map(moRow) : [];
+      const mosPast = o ? o.mos.filter((x) => x.past).map(moRow) : [];
+      const planRem = [];
+      if (o && o.skuP) o.skuP.forEach((arr, sku) => idx.forEach((i) => { const q = arr[i] || 0; if (q > 1e-9) planRem.push({ sku, skuName: nm(sku), col: c.cols[i].l, d: c.cols[i].d, de: c.cols[i].de, mat: R3(q) }); }));
+      const po = prOsList(code).map((x) => ({ po: x[0], supplier: x[1], tglPo: x[2], qty: x[3], rec: x[4], sisa: x[5], uom: x[6], jadwal: x[7], status: x[8] }));
+      const pr = ((PRP.get(code) || {}).det || []).map((x) => ({ kodePr: x.kodePr, tanggal: x.tanggal, q: x.q, kirim: x.kirim }));
+      const add = (P.kurang || []).filter((x) => x.code === code && x.tgl && x.tgl > B.today && String(x.tgl).slice(0, 7) === B.cur).map((x) => ({ tgl: x.tgl, q: x.qty, ket: x.ket || x.note || '' }));
+      return { code, name: m.name || '', uom: m.uom || '', kat: m.kat || '', stok: R3(c.stok), awal: R3(c.awal), koreksi: R3(c.koreksi), gantung: R3(c.gantung), incPast: R3(c.incPast), pakaiPast: R3(c.pakaiPast), addPast: R3(c.addPast),
+        poLate: R3(c.poLate), poNone: R3(c.poNone), mosFut, mosPast, planRem, po, pr, add,
+        weeks: idx.map((i) => { const x = c.cols[i]; return { l: x.l, d: x.d, de: x.de, need: R3(x.need), add: R3(x.add), poS: R3(x.poS), sal: R3(x.sal) }; }) };
+    }) };
+  };
   const prOsSum = (kode) => prOsList(kode).reduce((t, x) => t + (Number(x[5]) || 0), 0);
   const prStatusPayload = (kodes) => { const o = {}; [...new Set(kodes.map((k) => String(k || '').trim()).filter(Boolean))].forEach((k) => { o[k] = prOsList(k); }); return o; };
   const prStatusOf = (kodePr) => (state.prStatus || []).filter((x) => x.kodePr === kodePr);
