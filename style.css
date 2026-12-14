@@ -2645,3 +2645,6 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .phd-t tr.phd-del td.mono, .phd-t tr.phd-del td:nth-child(2), .phd-t tr.phd-del td:nth-child(3) { text-decoration: line-through; color: #8c4a45; }
 .phd-t tr.phd-del input { opacity: .5; }
 .phd-t th:nth-child(7) { width: 54px; }
+
+.lt-pr-on { display: block; color: #1f6f4a; font-size: 11px; }
+.lt-main td small.muted, .lt-main td small.pl-bad { display: block; }
