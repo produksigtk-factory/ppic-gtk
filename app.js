@@ -8718,12 +8718,18 @@
       }
     }
     // Kurang = Stok + OS PO (+ PR) − Total pemakaian horizon; saran menjaga stok pengaman (1 bln) di akhir horizon
-    const kurang = R3(stok + ospo + prq - total), kurangSf = R3(kurang - safety), doi = useH > 1e-9 ? Math.round(((stok + ospo + prq) / useH) * 10) / 10 : null;
+    // Status kuning/merah tapi stok baru menyentuh stok pengaman setelah horizon: horizon saran diperpanjang s/d akhir bulan tanggal itu
+    let totalSf = total, hzSaran = '';
+    if ((status === 'red' || status === 'yellow') && habis && habis.slice(0, 7) > addMonth(m0, hz - 1)) {
+      for (let i = hz; i < 120; i++) { const b = addMonth(m0, i); totalSf += useOf(b); if (b >= habis.slice(0, 7)) { hzSaran = b; break; } }
+      totalSf = R3(totalSf);
+    }
+    const kurang = R3(stok + ospo + prq - total), kurangSf = R3(stok + ospo + prq - totalSf - safety), doi = useH > 1e-9 ? Math.round(((stok + ospo + prq) / useH) * 10) / 10 : null;
     const hzEnd = addMonth(m0, hz - 1), prAfter = prs.filter((x) => x.d && x.d.slice(0, 7) > hzEnd);
     const moq = ltMoq(kode), saranRaw = !replacedBy && kurangSf < 0 ? -kurangSf : 0;
     const saran = saranRaw > 0 ? Math.ceil(Math.max(saranRaw, moq || 0)) : 0;
     const sub = olds.length || part || replacedBy ? { olds: olds.map((x) => ({ kode: x.lama, skus: x.skus, pakai: x.pakai })), stokOld, lumps, part: part ? { baru: part.baru, skus: part.skus } : null, replacedBy } : null;
-    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, useH, total, planMs, nSo, stokDate: sd, stokOwn, stokInc, stokKor, stok, po, ospo, prOn, prs, prAll, prq, prAfter, kurangSf, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
+    return { sub, dip, now: pc ? { stok: pc.stok, awal: pc.awal, koreksi: pc.koreksi, gantung: pc.gantung, incPast: pc.incPast, pakaiPast: pc.pakaiPast, addPast: pc.addPast } : null, moList, stokFrom: B.d0, kode, nama: m.name || '', uom: m.uom || '', kat: m.kat || '', lt, start, hz, avgMs, months: proj.slice(0, hz).map((x) => x.b), rows, use, useH, total, planMs, nSo, stokDate: sd, stokOwn, stokInc, stokKor, stok, po, ospo, prOn, prs, prAll, prq, prAfter, kurangSf, hzSaran, totalSf, moNow, moOver: use > 1e-9 ? Math.round(((moNow - use) / use) * 1000) / 10 : null, proj: proj.slice(0, Math.max(hz, 12)), safety, habis, batas, days, status: replacedBy ? 'subs' : status, kurang, doi, moq, saranRaw: R3(saranRaw), saran, cat: def.cat || '' };
   }
   // Pemakai produk rakitan (Banded / 2in1 / KIT) — mengikuti menu BoM Banded/2in1/KIT: hanya produk rakitan aktif,
   // BoM yang dipilih di menu itu, dan hanya baris "Ya digunakan" (ekstrak ditelusuri sampai bahan baku). Khusus PR LT Panjang.
@@ -8809,7 +8815,7 @@
         <dt>Total pemakaian ${d.hz} bln</dt><dd>${n(d.total)}</dd><dt>Pemakaian per bulan (avg SO)</dt><dd>${n(d.use)}</dd>
         <dt>Pemakaian bulan berjalan (MO)</dt><dd>${n(d.moNow)}${d.moOver !== null ? ` <small class="${d.moOver > 0.5 ? 'pl-bad' : 'muted'}">${d.moOver > 0 ? '+' : ''}${d.moOver}%</small>` : ''}</dd>
         ${(d.prs || []).length ? `<dt>PR belum PO${d.prOn ? '' : ' (tidak dihitung)'}</dt><dd>${n(d.prAll)}<small class="muted">${d.prs.map((x) => `${esc(x.pr)} ${n(x.q)}${x.d ? ' · ' + fmtDate(x.d) : ' · tanpa tgl'}`).join('; ')}</small></dd>` : ''}
-        ${d.kurangSf !== undefined ? `<dt>Stok + OS PO${d.prOn && d.prq ? ' + PR' : ''} − pemakaian ${d.hz} bln</dt><dd>${n(d.kurang)}</dd><dt>Kekurangan (setelah stok pengaman)</dt><dd class="${d.kurangSf < 0 ? 'pl-bad' : ''}"><b>${n(d.kurangSf)}</b></dd>` : `<dt>Kekurangan</dt><dd class="${d.kurang < 0 ? 'pl-bad' : ''}"><b>${n(d.kurang)}</b></dd>`}
+        ${d.kurangSf !== undefined ? `<dt>Stok + OS PO${d.prOn && d.prq ? ' + PR' : ''} − pemakaian ${d.hz} bln</dt><dd>${n(d.kurang)}</dd><dt>Kekurangan (setelah stok pengaman)${d.hzSaran ? `<small class="muted">horizon saran diperpanjang s/d ${esc(monLabel(d.hzSaran))} (stok + OS PO menyentuh stok pengaman ${d.habis ? fmtDate(d.habis) : ''}); pemakaian s/d bulan itu ${prNumTxt(d.totalSf)}</small>` : ''}</dt><dd class="${d.kurangSf < 0 ? 'pl-bad' : ''}"><b>${n(d.kurangSf)}</b></dd>` : `<dt>Kekurangan</dt><dd class="${d.kurang < 0 ? 'pl-bad' : ''}"><b>${n(d.kurang)}</b></dd>`}
         <dt>DOI</dt><dd>${d.doi === null ? '–' : d.doi + ' bulan'}</dd><dt>Stok pengaman (1 bln rata-rata horizon)</dt><dd>${n(d.safety)}</dd>
         <dt>Stok + OS PO${d.prOn && d.prq ? ' + PR' : ''} di bawah stok pengaman</dt><dd>${d.habis ? fmtDate(d.habis) : '–'}</dd><dt>Batas buka PO (− ${d.lt} bln)</dt><dd><b>${d.batas ? fmtDate(d.batas) : '–'}</b> ${ltStatusHtml(d)}</dd>
         <dt>Saran qty PO</dt><dd><b>${d.saran ? n(d.saran) : '–'}</b>${d.moq ? ` <small class="muted">MoQ ${n(d.moq)}</small>` : ''}</dd></dl></div>
