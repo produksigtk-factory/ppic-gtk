@@ -2610,6 +2610,9 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .prk .prk-ok { color: #1d6b3a; }
 .prk small { display: block; color: #555; font-size: 10.5px; }
 .prk .prk-none { color: #777; }
+.prk tr.prk-x { display: none; }
+.prk table.prk-open tr.prk-x { display: table-row; }
+.prk .prk-tg { border: 0; background: none; padding: 0; font: inherit; font-size: 10.5px; color: #1f6f4a; text-decoration: underline; cursor: pointer; }
 .pr-ketfoot { font-size: 11px; color: #444; margin: 4px 0 0; }
 .prk-foot { display: block; font-size: 10.5px; color: #666; margin-top: 2px; }
 /* dialog Tambah / Ubah PR */

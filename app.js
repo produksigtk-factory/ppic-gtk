@@ -10546,7 +10546,7 @@
           L.push({ k, d: dt, q, po: x.po, late: late && k < (ref || todayStr()) }); });
       });
       L.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
-      K.os = L.slice(0, 3); K.more = Math.max(0, L.length - 3);
+      K.all = L; K.os = L.slice(0, 3); K.more = Math.max(0, L.length - 3);
     }
     return K;
   }
@@ -10555,15 +10555,26 @@
     const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0', u = uom ? ' ' + esc(uom) : '';
     const dmy = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : ''; };
     const keb = K.keb.length ? K.keb.map((x) => `${esc(x.m.replace(' ', "'"))}${x.tag === '*' ? '*' : ''}${x.tag && x.tag !== '*' ? ` (${esc(x.tag)})` : ''} = ${n(x.v)}${u}`).join(' · ') : '–';
-    const os = !K.hasOs ? '–' : K.os.length ? K.os.map((x) => { const dd = /^\d{4}-/.test(x.k) ? dmy(x.k) : esc(x.d); return `${dd} → ${n(x.q)}${u} (${esc(x.po)}${x.late ? ', <b>TELAT</b>' : ''})`; }).join(' · ') + (K.more ? ` · +${K.more} jadwal lain` : '') : 'tidak ada PO gantung';
+    // Cetakan: semua jadwal. Jadwal TELAT digabung satu ringkasan (total + daftar PO), jadwal yang akan datang ditulis satu per satu
+    const all = K.all || K.os || [], lt = all.filter((x) => x.late), up = all.filter((x) => !x.late);
+    const ltTxt = lt.length ? `<b>TELAT</b>: ${n(lt.reduce((t, x) => t + (Number(x.q) || 0), 0))}${u} (${[...new Set(lt.map((x) => x.po))].map(esc).join(', ')})` : '';
+    const upTxt = up.map((x) => { const dd = /^\d{4}-/.test(x.k) ? dmy(x.k) : esc(x.d); return `${dd} → ${n(x.q)}${u} (${esc(x.po)})`; });
+    const os = !K.hasOs ? '–' : all.length ? [ltTxt, ...upTxt].filter(Boolean).join(' · ') : 'tidak ada PO gantung';
     const kur2 = K.kurD ? `${dmy(K.kurD[0])}${K.kurD[1] ? ' – ' + dmy(K.kurD[1]) : ''}` : K.habisD ? `< stok pengaman ±${dmy(K.habisD)}` : K.kur2;
     const kur = K.kur ? `<b>${esc(String(K.kur).replace(/ (\d{2})$/, "'$1"))}</b>${kur2 ? ` (${esc(kur2)})` : ''}` : '–';
     return `<div class="prk-line"><span><b>Kebutuhan:</b> ${keb}</span><span><b>OS PO:</b> ${os}</span><span><b>Mulai kurang:</b> ${kur}</span></div>`;
   }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.prk-tg'); if (!b) return;
+    e.preventDefault(); const open = b.closest('table').classList.toggle('prk-open');
+    b.textContent = open ? 'tutup jadwal' : `+${b.dataset.n} jadwal lain`;
+  });
   function prKetHtml(K) {
     const n = (v) => prNumTxt(Math.round((Number(v) || 0) * 1000) / 1000) || '0';
     const keb = K.keb.length ? `<table>${K.keb.map((x) => `<tr><td>${esc(x.m)}${x.tag === '*' ? '*' : ''}</td>${x.tag && x.tag !== '*' ? `<td class="prk-tag">${esc(x.tag)}</td>` : '<td></td>'}<td class="num">${n(x.v)}</td></tr>`).join('')}</table>` : '<span class="prk-none">–</span>';
-    const os = !K.hasOs ? '<span class="prk-none">–</span>' : K.os.length ? `<table>${K.os.map((x) => `<tr><td>${esc(x.d)}</td><td class="num">${n(x.q)}</td><td>${esc(x.po)}</td><td>${x.late ? '<b class="prk-late">TELAT</b>' : ''}</td></tr>`).join('')}${K.more ? `<tr><td colspan="4" class="prk-none">+${K.more} jadwal lain</td></tr>` : ''}</table>` : '<span class="prk-none">tidak ada PO gantung</span>';
+    // Layar: 3 jadwal pertama, sisanya disembunyikan dan bisa dibuka dengan klik "+N jadwal lain"
+    const all = K.all || K.os || [];
+    const os = !K.hasOs ? '<span class="prk-none">–</span>' : all.length ? `<table>${all.map((x, i) => `<tr${i >= 3 ? ' class="prk-x"' : ''}><td>${esc(x.d)}</td><td class="num">${n(x.q)}</td><td>${esc(x.po)}</td><td>${x.late ? '<b class="prk-late">TELAT</b>' : ''}</td></tr>`).join('')}${all.length > 3 ? `<tr><td colspan="4"><button type="button" class="prk-tg" data-n="${all.length - 3}">+${all.length - 3} jadwal lain</button></td></tr>` : ''}</table>` : '<span class="prk-none">tidak ada PO gantung</span>';
     const kur = K.kur ? `<b class="${K.ok ? 'pk-ok' : 'pk-bad'}">${esc(K.kur)}</b>${K.kur2 ? `<small>${esc(K.kur2)}</small>` : ''}` : '<span class="prk-none">–</span>';
     return `<div class="prk"><div class="prk-c"><span class="prk-h">Kebutuhan / bulan</span>${keb}</div><div class="prk-c"><span class="prk-h">OS PO: datang</span>${os}</div><div class="prk-c"><span class="prk-h">Mulai kurang</span>${kur}</div></div>`;
   }
