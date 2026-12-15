@@ -8904,14 +8904,15 @@
     }
     const pcPlanMs = new Set(B.cols.map((c) => (c.kind === 'w' ? B.cur : c.bulan)));
     const m1 = (() => { for (let i = 0; i < 240; i++) { const b = addMonth(m0, i); if (!pcPlanMs.has(b)) return b; } return m0; })();
-    const rowNeed = (r, b) => (r.rm ? r._avg * (rmPerMonth(r.sku, b).get(kode) || 0) : r._needM);
+    const RX = new WeakMap(), rowNeed = (r, b) => { const x = RX.get(r); return r.rm ? x.avg * (rmPerMonth(r.sku, b).get(kode) || 0) : x.needM; };
     const rows = users.map((u) => {
       const so = avgMs.map((b) => Math.round(SO.get(u.sku + '|' + b) || 0));
       const avgPcs = so.reduce((t, x) => t + x, 0) / 6;
       const kgPcs = u.kgPcs0 || (u.perPcs && u.perTon ? u.perPcs / (u.perTon / 1000) : 0);   // kg produk per pcs
       const rm = rmA.has(u.sku) && u.mat === kode;
       const perPcs = rm ? rmPerMonth(u.sku, m1).get(kode) || 0 : u.perPcs, perKg = rm ? (kgPcs ? perPcs / kgPcs : 0) : u.perTon / 1000, needM = avgPcs * perPcs;
-      return { sku: u.sku, name: u.name, bom: u.bom, kit: !!u.kit, old: u.mat !== kode ? u.mat : undefined, perKg: Math.round(perKg * 1e6) / 1e6, perPcs, so, avgPcs: Math.round(avgPcs), avgKg: kgPcs ? R3(avgPcs * kgPcs) : null, kgPcs, needM: R3(needM), _needM: avgPcs * u.perPcs, _avg: avgPcs, rm: rm ? rmA.get(u.sku).rules : undefined };
+      const row = { sku: u.sku, name: u.name, bom: u.bom, kit: !!u.kit, old: u.mat !== kode ? u.mat : undefined, perKg: Math.round(perKg * 1e6) / 1e6, perPcs, so, avgPcs: Math.round(avgPcs), avgKg: kgPcs ? R3(avgPcs * kgPcs) : null, kgPcs, needM: R3(needM), rm: rm ? rmA.get(u.sku).rules : undefined };
+      RX.set(row, { needM: avgPcs * u.perPcs, avg: avgPcs }); return row;
     }).sort((a, b) => b.needM - a.needM || a.sku.localeCompare(b.sku));
     const use = R3(rows.reduce((t, x) => t + rowNeed(x, m1), 0));
     const useMon = new Map(), useAt = (b) => { if (!useMon.has(b)) useMon.set(b, R3(rows.reduce((t, x) => t + rowNeed(x, b), 0))); return useMon.get(b); };
@@ -8970,7 +8971,7 @@
     const planMs = hzMs.filter((b) => planM.has(b)).map((b) => ({ b, q: R3(planM.get(b)) }));
     const total = R3(hzMs.reduce((t, b) => t + useOf(b), 0));
     const soMs = hzMs.filter((b) => !planM.has(b));
-    rows.forEach((r) => { r.prodKg = r.kgPcs ? R3(r.avgPcs * r.kgPcs * nSo) : null; r.prodPcs = Math.round(r.avgPcs * nSo); r.need = R3(soMs.reduce((t, b) => t + rowNeed(r, b), 0)); delete r.kgPcs; delete r._needM; delete r._avg; });
+    rows.forEach((r) => { r.prodKg = r.kgPcs ? R3(r.avgPcs * r.kgPcs * nSo) : null; r.prodPcs = Math.round(r.avgPcs * nSo); r.need = R3(soMs.reduce((t, b) => t + rowNeed(r, b), 0)); delete r.kgPcs; });
     const wIdx = new Set(B.cols.map((c, i) => (c.kind === 'w' ? i : -1)).filter((i) => i >= 0));
     const moList = [kode, ...olds.map((x) => x.lama)].flatMap((c) => { const mo0 = B.M.get(c); return mo0 ? mo0.mos.filter((x) => (x.past || wIdx.has(x.i)) && skuOk(c, x.sku)).map((x) => Object.assign({}, x, { mat: c })) : []; })
       .map((x) => { const r = kfGet(x.ref) || {}; return { no: x.ref, sku: x.sku, mat: x.mat !== kode ? x.mat : undefined, name: (P.skus.get(x.sku) || MRP.master.get(x.sku) || {}).name || '', tgl: r.tgl || '', wk: r.week ? `${r.week} ${monShort(r.bulan || today)}` : '', qtyMo: Number(r.qty) || 0, uomMo: r.uom || '', q: R3(x.q), past: !!x.past }; })
