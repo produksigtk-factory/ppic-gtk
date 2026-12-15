@@ -3648,7 +3648,7 @@
     P.rmSubs = (list || []).map((r) => {
       let L = []; try { L = JSON.parse(r[3] || '[]') || []; } catch (e) { L = []; }
       return { sku: String(r[0] || '').trim(), bom: String(r[1] || '').trim(), aktif: String(r[2] || 'Y').toUpperCase() !== 'N', cat: r[4] || '', time: r[5] || '', grp: String(r[6] || '').trim(), l6m: String(r[7] || 'Y').toUpperCase() !== 'N',
-        lines: L.map((x) => ({ c: String(x.c || '').trim(), o: Number(x.o) || 0, n: Number(x.n) || 0, m: x.m === 'L' ? 'L' : 'H' })).filter((x) => x.c) };
+        lines: L.map((x) => ({ c: String(x.c || '').trim(), o: Number(x.o) || 0, n: Number(x.n) || 0, m: x.m === 'L' || x.m === 'F' ? x.m : 'H' })).filter((x) => x.c) };
     }).filter((x) => x.sku);
     rmRev++; stkCache.clear(); ctlPerMemo.clear(); useMemo.key = '';
   }
@@ -3667,10 +3667,12 @@
   // material yang dikurangi + Habiskan dulu (RM saja; ekstrak tidak punya stok beli)
   const rmHabisOf = (R) => R.lines.filter((x) => x.m === 'H' && x.n < x.o - 1e-12 && !MRP.byProduct.has(x.c));
   // komponen BoM sesudah adjustment (takaran per 1.000 kg produk → qty per batch BoM)
-  function rmComps(b, R) {
-    const k = normU(b.uom) === 'kg' ? b.batch / 1000 : 1, L = new Map(R.lines.map((x) => [x.c, x])), out = [];
+  // partial = SKU masih formula lama: hanya baris "Langsung" yang sudah berlaku
+  const rmHasL = (R) => R.lines.some((x) => x.m === 'L');
+  function rmComps(b, R, partial) {
+    const k = normU(b.uom) === 'kg' ? b.batch / 1000 : 1, L = new Map(R.lines.filter((x) => !partial || x.m === 'L').map((x) => [x.c, x])), out = [];
     b.comps.forEach((c) => { const x = L.get(String(c.code).trim()); if (!x) out.push(c); else if (x.n > 0) out.push(Object.assign({}, c, { qty: x.n * k })); });
-    R.lines.forEach((x) => { if (x.n > 0 && !b.comps.some((c) => String(c.code).trim() === x.c)) { const m = MRP.master.get(x.c) || {}; out.push({ code: x.c, name: m.name || x.c, qty: x.n * k, uom: m.uom || '' }); } });
+    [...L.values()].forEach((x) => { if (x.n > 0 && !b.comps.some((c) => String(c.code).trim() === x.c)) { const m = MRP.master.get(x.c) || {}; out.push({ code: x.c, name: m.name || x.c, qty: x.n * k, uom: m.uom || '' }); } });
     return out;
   }
   // pemilih formula: semua aturan baru (untuk "formula adjustment"), atau menurut keputusan jadwal (ctx: {mo, date, past})
@@ -3684,7 +3686,8 @@
     if (ctx && ctx.month && st.ltM && ctx.month >= st.ltM) return true;
     return false;
   }
-  function rmSel(ctx) { if (!rmOn()) return null; return (c, b) => { const R = rmRuleOf(c, b); return R && rmIsNew(R, ctx) ? R : null; }; }
+  // pemilih: R = formula adjustment penuh; { part: R } = formula lama + baris Langsung; null = BoM apa adanya
+  function rmSel(ctx) { if (!rmOn()) return null; return (c, b) => { const R = rmRuleOf(c, b); if (!R) return null; if (rmIsNew(R, ctx)) return R; return rmHasL(R) && !(ctx && ctx.past) ? { part: R } : null; }; }
   function needOf(code, qty, override, sel) {
     const bom = activeBom(code, override);
     if (!bom || !bom.batch) return null;
@@ -3692,11 +3695,11 @@
     if (skR && skR.rakitan) return needRakitan(code, qty, bom);
     // kg: BOM SKU = pcs per batch 1.000 kg (seperti MoQ); pcs: produk rakitan, qty langsung dalam pcs
     const need = planUnit(code) === 'pcs' ? qty : normU(bom.uom) === 'kg' ? qty : (qty / 1000) * bom.batch;
-    const leaves = new Map(), made = new Map(), fg = new Map(), rm = [];
+    const leaves = new Map(), made = new Map(), fg = new Map(), rm = [], rmP = [];
     const walk = (b, q, path, depth, pc) => {
       const f = b.batch ? q / b.batch : 0;
-      const R = sel ? sel(pc, b) : null; if (R) rm.push(R);
-      (R ? rmComps(b, R) : b.comps).forEach((c) => {
+      const S = sel ? sel(pc, b) : null, part = !!(S && S.part), R = part ? S.part : S; if (R && !part) rm.push(R); else if (R) rmP.push(R);
+      (R ? rmComps(b, R, part) : b.comps).forEach((c) => {
         const x = (Number(c.qty) || 0) * f;
         if (!x) return;
         const cc = String(c.code).trim();
@@ -3708,7 +3711,7 @@
       });
     };
     walk(bom, need, new Set([code]), 0, code);
-    return { bom, leaves, made, fg, rm };
+    return { bom, leaves, made, fg, rm, rmP };
   }
 
   // ---------- Produk rakitan: material dipecah sampai ekstrak; hanya baris "Ya digunakan" yang dihitung ----------
@@ -6160,7 +6163,7 @@
     const past = !!(r.tgl && r.tgl <= todayStr()), ctx = { mo: r.no, date: r.tgl || '', past }, neu = rmIsNew(R, ctx);
     const kg = Number(r.kg !== '' ? r.kg : r.qty) || 0, n = kg ? needOf(r.code, kg, r.bom || undefined, rmSel(ctx)) : null;
     const use = n ? R.lines.map((x) => x.c).filter((c) => (n.leaves.get(c) || 0) > 1e-9).map((c) => `${(MRP.master.get(c) || {}).name || c} ${fmtQ(Math.round(n.leaves.get(c) * 1000) / 1000)}`) : [];
-    return { R, neu, past, use };
+    return { R, neu: neu ? true : false, part: !neu && rmHasL(R), past, use };
   }
   function phChip(r, edit, extra) { const dirty = P.kfDraft.has(r.no) ? ' is-dirty' : '', ek = kfIsEk(r.code);
       let ekTxt = '', ekTip = '';
@@ -6173,7 +6176,7 @@
         ekTxt = r.moEk ? `<span class="ph-ekf">ekstrak ${esc(r.moEk)}</span>` : '<span class="ph-ekf is-none">ekstrak belum dipilih</span>';
         ekTip = r.moEk ? ` · pakai batch ekstrak ${r.moEk} (${fmtKg(r.ekKg) || 0} kg)` : ' · batch ekstrak belum dipilih';
       }
-      const ob = moOldBom(r), rmI = phRmInfo(r), obTxt = (ob.length ? `<span class="ph-oldbom">BoM lama: ${ob.map((x) => esc(x.lama)).join(', ')}</span>` : '') + (rmI && !rmI.past ? `<span class="ph-rmf${rmI.neu ? ' is-new' : ''}">${rmI.neu ? 'formula baru' : 'formula lama'}</span>` : ''),
+      const ob = moOldBom(r), rmI = phRmInfo(r), obTxt = (ob.length ? `<span class="ph-oldbom">BoM lama: ${ob.map((x) => esc(x.lama)).join(', ')}</span>` : '') + (rmI && !rmI.past ? `<span class="ph-rmf${rmI.neu ? ' is-new' : ''}">${rmI.neu ? 'formula baru' : rmI.part ? 'formula lama + langsung' : 'formula lama'}</span>` : ''),
         obTip = (ob.length ? ` · BoM MO masih memakai ${ob.map((x) => `${x.lama} (pengganti ${x.baru})`).join(', ')} — dihitung sesuai BoM MO` : '') + (rmI && !rmI.past ? ` · Pengganti RM: ${rmI.neu ? 'formula baru' : 'formula lama'} (${rmI.use.join(', ')})` : '');
       return `<button type="button" class="ph-chip${dirty}${ek ? ' is-ek' : ''}${extra || ''}" data-no="${esc(r.no)}"${edit ? ' draggable="true"' : ''} title="${esc(r.no + ' · ' + r.code + ' ' + r.name + ekTip + obTip)}${edit ? ' · seret ke hari lain atau klik untuk ubah tanggal' : ''}"><b>${esc(r.no)}</b>${isMan(r.no) ? '<i class="kf-mant">M</i>' : ''} <small>${planUnit(r.code) === 'pcs' ? fmtQ(r.qty) + ' pcs' : (r.kg !== '' ? fmtKg(r.kg) : fmtQ(r.qty)) + ' kg'}</small><span class="ph-cc">${esc(r.code)} ${esc(r.name)}</span>${ekTxt}${obTxt}</button>`;
   }
@@ -8462,7 +8465,7 @@
     box.innerHTML = ord.map(({ R, i }) => {
       const grpTxt = R.grp ? `<small class="rms-grp">kelompok: ${esc(L.filter((x) => x.grp === R.grp).map((x) => x.sku).join(', '))}</small>` : '';
       const b = bomById(R.sku, R.bom), act = activeBom(R.sku), ex = new Map(rmExisting(b).map((x) => [x.c, x.q]));
-      const lines = R.lines.map((x) => { const o = ex.has(x.c) ? ex.get(x.c) : 0, d = x.n - o; return `<li><b class="mono">${esc(x.c)}</b> ${esc(nm(x.c))}: ${prNumTxt(o) || 0} → <b>${prNumTxt(x.n) || 0}</b> ${d < -1e-9 ? `<small class="${x.m === 'H' ? 'pl-warn-t' : 'muted'}">${x.m === 'H' ? 'habiskan dulu' : 'langsung'}</small>` : d > 1e-9 ? '<small class="muted">naik</small>' : ''}</li>`; }).join('');
+      const lines = R.lines.map((x) => { const o = ex.has(x.c) ? ex.get(x.c) : 0, d = x.n - o; return `<li><b class="mono">${esc(x.c)}</b> ${esc(nm(x.c))}: ${prNumTxt(o) || 0} → <b>${prNumTxt(x.n) || 0}</b> ${d < -1e-9 ? `<small class="${x.m === 'H' ? 'pl-warn-t' : 'muted'}">${x.m === 'H' ? 'habiskan dulu' : x.m === 'L' ? 'langsung' : 'ikut formula'}</small>` : d > 1e-9 ? `<small class="muted">naik${x.m === 'L' ? ' · <b>langsung</b>' : ''}</small>` : ''}</li>`; }).join('');
       const warn = !b ? `<small class="pl-bad">BoM acuan ${esc(R.bom)} tidak ditemukan</small>` : act && act.id !== b.id && rmSig(act) !== rmSig(b) ? `<small class="pl-warn-t">BoM aktif sekarang ${esc(refOf(act))} (${esc(act.id)}) RM-nya berbeda dengan acuan: plan memakai BoM aktif, jadi adjustment hanya untuk MO yang RM BoM-nya sama dengan acuan</small>` : '';
       const sameV = b ? (MRP.byProduct.get(R.sku) || []).filter((y) => y.id !== b.id && rmSig(y) === rmSig(b)).map((y) => y.id) : [];
       const sameTxt = sameV.length ? `<small class="muted">juga berlaku untuk ${esc(sameV.join(', '))} (RM sama, beda kemasan)</small>` : '';
@@ -8510,7 +8513,7 @@
     if (R0) {
       mates.forEach((x) => addSku(x.sku, x.bom));
       const ex = new Map(rmExisting(bomById(R0.sku, R0.bom)).map((x) => [x.c, x.q]));
-      R0.lines.forEach((x) => { if (ex.has(x.c)) D.adj.set(x.c, { n: x.n, m: x.m }); else D.add.push({ c: x.c, n: x.n }); });
+      R0.lines.forEach((x) => { if (ex.has(x.c)) D.adj.set(x.c, { n: x.n, m: x.m }); else D.add.push({ c: x.c, n: x.n, m: x.m === 'L' ? 'L' : 'F' }); });
     }
     const stTxt = (o, x) => { if (!x) return '<span class="muted">tetap</span>'; if (x.n <= 1e-12) return '<b class="pl-bad">tidak dipakai</b>'; if (x.n < o - 1e-12) return '<b class="pl-warn-t">turun</b>'; if (x.n > o + 1e-12) return '<b class="rms-up">naik</b>'; return '<span class="muted">tetap</span>'; };
     const paint = () => {
@@ -8528,18 +8531,18 @@
       const othTxt = oth.length ? `<p class="rms-note">ℹ Ada BoM lain dengan RM berbeda — ${oth.map((y) => `${esc(y.x.sku)}: ${y.o.map((z) => `<b>${esc(refOf(z.bom))}</b> (${esc(z.bom.id)}): ${z.diff.map((w) => `${esc(w.c)} ${nf(w.x)} → ${nf(w.y)}`).join(', ')}`).join('; ')}`).join(' · ')}</p>` : '';
       box.innerHTML = `${note}${othTxt}
         <p class="dlg-lead">Isi <b>takaran baru</b> hanya pada RM yang berubah; kosongkan bila tetap. Takaran per 1.000 kg produk.</p>
-        <table class="po-table rms-ed"><thead><tr><th>RM / ekstrak di BoM</th>${D.skus.map((x) => `<th class="num">Sekarang<small>${esc(x.sku)}</small></th>`).join('')}<th>Takaran baru</th><th>Perubahan</th><th>Stok lama</th></tr></thead><tbody>
+        <table class="po-table rms-ed"><thead><tr><th>RM / ekstrak di BoM</th>${D.skus.map((x) => `<th class="num">Sekarang<small>${esc(x.sku)}</small></th>`).join('')}<th>Takaran baru</th><th>Perubahan</th><th>Mulai berlaku</th></tr></thead><tbody>
         ${codes.map((c) => { const a = D.adj.get(c), qs = ex.map((m) => (m.get(c) ? m.get(c).q : null)), q0 = Math.max(...qs.map((q) => q || 0)), down = a && qs.some((q) => q !== null && a.n < q - 1e-12), ek = MRP.byProduct.has(c), dif = diffRows.includes(c) && multi;
           return `<tr class="${a ? 'is-chg' : ''}${dif ? ' is-dif' : ''}" data-ex="${esc(c)}"><td>${dif ? '<span class="pl-warn-t" title="Takaran berbeda antar SKU">⚠</span> ' : ''}<b class="mono">${esc(c)}</b> ${esc(nmOf(c))}${ek ? ' <small class="muted">ekstrak</small>' : ''}</td>${qs.map((q) => `<td class="num">${q === null ? '<span class="muted">tidak ada</span>' : nf(q)}</td>`).join('')}
             <td><input type="number" step="any" min="0" data-k="n" value="${a ? a.n : ''}" placeholder="tetap"></td><td>${stTxt(q0, a)}</td>
-            <td>${down && !ek ? `<select data-k="m"><option value="H"${a.m === 'H' ? ' selected' : ''}>Habiskan dulu</option><option value="L"${a.m === 'L' ? ' selected' : ''}>Langsung</option></select>` : '<span class="muted">–</span>'}</td></tr>`; }).join('')}
+            <td>${!a ? '<span class="muted">–</span>' : down && !ek ? `<select data-k="m"><option value="H"${a.m === 'H' ? ' selected' : ''}>Habiskan dulu</option><option value="F"${a.m === 'F' ? ' selected' : ''}>Ikut pergantian formula</option><option value="L"${a.m === 'L' ? ' selected' : ''}>Langsung (mulai hari ini)</option></select>` : `<select data-k="m"><option value="F"${a.m !== 'L' ? ' selected' : ''}>Ikut pergantian formula</option><option value="L"${a.m === 'L' ? ' selected' : ''}>Langsung (mulai hari ini)</option></select>`}</td></tr>`; }).join('')}
         </tbody></table>
         <h4 class="rms-h4">RM tambahan <small class="muted">(belum ada di BoM)</small></h4>
-        <table class="po-table rms-ed"><thead><tr><th>Kode RM / ekstrak</th><th>Nama</th><th>Takaran baru</th><th></th></tr></thead><tbody>
-        ${D.add.map((x, j) => `<tr data-ad="${j}"><td><input data-k="c" value="${esc(x.c)}" list="rmsMat" autocomplete="off" placeholder="ketik kode / nama"></td><td>${esc(nmOf(x.c)) || '<span class="muted">–</span>'}</td><td><input type="number" step="any" min="0" data-k="n" value="${x.n || ''}"></td><td><button type="button" class="btn-link danger" data-addel="${j}">Hapus</button></td></tr>`).join('') || '<tr class="empty"><td colspan="4">Belum ada RM tambahan.</td></tr>'}
+        <table class="po-table rms-ed"><thead><tr><th>Kode RM / ekstrak</th><th>Nama</th><th>Takaran baru</th><th>Mulai berlaku</th><th></th></tr></thead><tbody>
+        ${D.add.map((x, j) => `<tr data-ad="${j}"><td><input data-k="c" value="${esc(x.c)}" list="rmsMat" autocomplete="off" placeholder="ketik kode / nama"></td><td>${esc(nmOf(x.c)) || '<span class="muted">–</span>'}</td><td><input type="number" step="any" min="0" data-k="n" value="${x.n || ''}"></td><td><select data-k="m"><option value="F"${x.m !== 'L' ? ' selected' : ''}>Ikut pergantian formula</option><option value="L"${x.m === 'L' ? ' selected' : ''}>Langsung (mulai hari ini)</option></select></td><td><button type="button" class="btn-link danger" data-addel="${j}">Hapus</button></td></tr>`).join('') || '<tr class="empty"><td colspan="5">Belum ada RM tambahan.</td></tr>'}
         </tbody></table>
         <button type="button" class="btn btn-ghost btn-sm" id="rmsAddLine">+ Tambah RM baru</button>
-        <p class="hint"><b>Habiskan dulu</b>: formula lama dipakai selama stok RM ini masih cukup untuk satu MO utuh, sesudah itu pindah ke formula baru. <b>Langsung</b>: formula baru berlaku mulai hari ini. Takaran 0 = RM tidak dipakai lagi. Disimpan satu baris per SKU.</p>`;
+        <p class="hint"><b>Habiskan dulu</b> (RM turun/diganti): formula lama dipakai selama stok RM ini masih cukup untuk satu MO utuh; RM ini menentukan kapan SKU pindah ke formula baru. <b>Ikut pergantian formula</b>: takaran baru berlaku bersamaan saat SKU pindah formula. <b>Langsung</b>: takaran baru RM ini berlaku mulai hari ini untuk MO terjadwal, plan &amp; L6M, tanpa menunggu pergantian formula. Takaran 0 = RM tidak dipakai lagi. Disimpan satu baris per SKU.</p>`;
     };
     openDialog({
       title: R0 ? `Ubah Pengganti RM ${mates.map((x) => x.sku).join(', ')}` : 'Tambah SKU ke Pengganti RM', ok: 'Simpan', wide: 'x',
@@ -8551,7 +8554,7 @@
         if (!D.skus.length) throw new Error('Pilih minimal satu SKU.');
         const rows = D.skus.map((x) => {
           const b = bomOf(x), ex = new Map(rmExisting(b).map((y) => [y.c, y.q])), lines = [];
-          D.adj.forEach((a, c) => { if (!(a.n >= 0)) throw new Error(`Takaran baru ${c} tidak valid.`); const o = ex.has(c) ? ex.get(c) : 0; if (Math.abs(a.n - o) < 1e-12) return; if (!ex.has(c) && !(a.n > 0)) return; lines.push({ c, o, n: a.n, m: a.n < o ? a.m || 'H' : 'H' }); });
+          D.adj.forEach((a, c) => { if (!(a.n >= 0)) throw new Error(`Takaran baru ${c} tidak valid.`); const o = ex.has(c) ? ex.get(c) : 0; if (Math.abs(a.n - o) < 1e-12) return; if (!ex.has(c) && !(a.n > 0)) return; lines.push({ c, o, n: a.n, m: a.n < o ? (a.m || 'H') : (a.m === 'L' ? 'L' : 'F') }); });
           const seen = new Set(lines.map((y) => y.c));
           D.add.forEach((y) => {
             const c = String(y.c || '').trim(); if (!c) return;
@@ -8559,11 +8562,15 @@
             if (!MRP.master.has(c) && !MRP.byProduct.has(c)) throw new Error(`Kode ${c} tidak ada di Daftar Material.`);
             if (rmpmOf(c) !== 'RM' && !MRP.byProduct.has(c)) throw new Error(`${c} bukan RM / ekstrak. PM pakai menu Pengganti PM.`);
             if (!(Number(y.n) > 0)) throw new Error(`Isi takaran baru untuk RM tambahan ${c}.`);
-            const o = ex.get(c) || 0; if (Math.abs(Number(y.n) - o) > 1e-12) lines.push({ c, o, n: Number(y.n), m: 'H' });
+            const o = ex.get(c) || 0; if (Math.abs(Number(y.n) - o) > 1e-12) lines.push({ c, o, n: Number(y.n), m: y.m === 'L' ? 'L' : 'F' });
           });
           return { sku: x.sku, bom: b.id, lines, aktif: x.aktif, l6m: x.l6m };
         });
         if (rows.every((x) => !x.lines.length) && rows.every((x) => x.l6m)) throw new Error('Belum ada perubahan takaran.');
+        // peringatan: RM naik/baru "Langsung" sementara RM yang turun/diganti masih "Habiskan dulu" → periode itu dihitung memakai keduanya
+        const warn = rows.map((x) => { const up = x.lines.filter((y) => y.m === 'L' && y.o <= 1e-12 && y.n > 0), hb = x.lines.filter((y) => y.m === 'H' && y.n < y.o); return up.length && hb.length ? `${x.sku}: RM baru ${up.map((y) => nmOf(y.c) || y.c).join(', ')} berlaku langsung, sementara ${hb.map((y) => nmOf(y.c) || y.c).join(', ')} masih dihabiskan — di periode itu ${x.sku} dihitung memakai keduanya` : ''; }).filter(Boolean);
+        const wkey = warn.join('|');
+        if (warn.length && D.warned !== wkey) { D.warned = wkey; throw new Error('Perhatian: ' + warn.join('; ') + '. Klik Simpan sekali lagi untuk tetap menyimpan.'); }
         const cat = String(fd.cat || '').trim(), grp = rows.length > 1 ? grp0 || 'G' + Date.now().toString(36).toUpperCase() : '';
         for (const x of rows) {
           const res = await mrpApi('saveRmSub', { row: { sku: x.sku, bom: x.bom, aktif: x.aktif ? 'Y' : 'N', l6m: x.l6m ? 'Y' : 'N', grp, lines: x.lines, catatan: cat } });
@@ -8583,17 +8590,17 @@
     $('rmsSkus').addEventListener('click', (e) => { const x = e.target.closest('[data-skdel]'); if (x) { D.skus.splice(Number(x.dataset.skdel), 1); D.err = ''; paint(); } });
     $('rmsSkus').addEventListener('change', (e) => { const f = e.target.dataset.skf, tr = e.target.closest('tr[data-sk]'); if (!f || !tr) return; D.skus[Number(tr.dataset.sk)][f] = e.target.checked; });
     box.addEventListener('click', (e) => {
-      if (e.target.id === 'rmsAddLine') { D.add.push({ c: '', n: '' }); paint(); const ins = box.querySelectorAll('[data-ad] input[data-k=c]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+      if (e.target.id === 'rmsAddLine') { D.add.push({ c: '', n: '', m: 'F' }); paint(); const ins = box.querySelectorAll('[data-ad] input[data-k=c]'); if (ins.length) ins[ins.length - 1].focus(); return; }
       const x = e.target.closest('[data-addel]'); if (x) { D.add.splice(Number(x.dataset.addel), 1); paint(); }
     });
     box.addEventListener('change', (e) => {
       const k = e.target.dataset.k, trE = e.target.closest('tr[data-ex]'), trA = e.target.closest('tr[data-ad]');
       if (trE) {
         const c = trE.dataset.ex, a = D.adj.get(c) || { n: '', m: 'H' };
-        if (k === 'n') { const v = e.target.value.trim(); if (v === '') D.adj.delete(c); else { a.n = Number(v); D.adj.set(c, a); } }
+        if (k === 'n') { const v = e.target.value.trim(); if (v === '') D.adj.delete(c); else { const first = !D.adj.has(c); a.n = Number(v); if (first) { const o = Math.max(0, ...D.skus.map((x) => { const y = rmExisting(bomOf(x)).find((z) => z.c === c); return y ? y.q : 0; })); a.m = a.n < o - 1e-12 ? 'H' : 'F'; } D.adj.set(c, a); } }
         else if (k === 'm') { a.m = e.target.value; D.adj.set(c, a); }
         paint();
-      } else if (trA) { const x = D.add[Number(trA.dataset.ad)]; if (k === 'c') x.c = e.target.value.trim(); else if (k === 'n') x.n = e.target.value; paint(); }
+      } else if (trA) { const x = D.add[Number(trA.dataset.ad)]; if (k === 'c') x.c = e.target.value.trim(); else if (k === 'n') x.n = e.target.value; else if (k === 'm') x.m = e.target.value; paint(); }
     });
     paint();
   }
@@ -8939,7 +8946,7 @@
     const B = stkBase(), key = rmRev + '|' + sku + '|' + b;
     if (rmPerMemo.B !== B) { rmPerMemo.clear(); rmPerMemo.B = B; }
     if (rmPerMemo.has(key)) return rmPerMemo.get(key);
-    const sel = !b ? rmSelNew : (c, bb) => { const R = rmRuleOf(c, bb); return R && rmIsNew(R, { month: b, date: b + '-01' }) ? R : null; };
+    const sel = !b ? rmSelNew : (c, bb) => { const R = rmRuleOf(c, bb); return !R ? null : rmIsNew(R, { month: b, date: b + '-01' }) ? R : rmHasL(R) ? { part: R } : null; };
     const r = needOf(sku, 1000, undefined, sel), out = new Map();
     if (r) { const pcs = normU(r.bom.uom) === 'kg' ? 0 : r.bom.batch; if (pcs) r.leaves.forEach((q, c) => out.set(c, q / pcs)); }
     rmPerMemo.set(key, out); return out;
@@ -8963,7 +8970,7 @@
       const d = new Map();
       skus.forEach((sku) => {
         const a = rmNoL6m(sku) ? 0 : avg(sku); if (!(a > 0)) return;
-        const r = needOf(sku, 1000, undefined, (c, bb) => { const R = rmRuleOf(c, bb); return R && st(R) ? R : null; }); if (!r) return;
+        const r = needOf(sku, 1000, undefined, (c, bb) => { const R = rmRuleOf(c, bb); return !R ? null : st(R) ? R : rmHasL(R) ? { part: R } : null; }); if (!r) return;
         const pcs = normU(r.bom.uom) === 'kg' ? 0 : r.bom.batch; if (!pcs) return;
         pool.forEach((v, L) => { const q = r.leaves.get(L); if (q) d.set(L, (d.get(L) || 0) + (a * q) / pcs); });
       });
@@ -10316,7 +10323,7 @@
         const ev = x.ev, dec = new Map();
         if (ev.inv.length) {
           ev.inv.forEach((R) => { const y = rmx.st.get(R); if (!y.habis.length || y.sw !== null) dec.set(R, true); });
-          const sel0 = (c, b) => { const R = rmRuleOf(c, b); return R && dec.get(R) ? R : null; };
+          const sel0 = (c, b) => { const R = rmRuleOf(c, b); return !R ? null : dec.get(R) ? R : rmHasL(R) ? { part: R } : null; };
           ev.inv.forEach((R) => {
             if (dec.has(R)) return;
             const y = rmx.st.get(R), old = needOf(ev.code, ev.qty, ev.bomId, sel0);
@@ -10328,7 +10335,7 @@
             }
           });
         }
-        const sel = ev.inv.length ? (c, b) => { const R = rmRuleOf(c, b); return R && dec.get(R) ? R : null; } : null;
+        const sel = ev.inv.length ? (c, b) => { const R = rmRuleOf(c, b); return !R ? null : dec.get(R) ? R : rmHasL(R) ? { part: R } : null; } : null;
         const tag = ev.inv.filter((R) => dec.get(R)).map((R) => R.sku);
         const r = applyNeed(ev.code, ev.qty, ev.bomId, ev.at, ev.ref, sel, tag.length ? tag : null);
         if (r) r.leaves.forEach((q, c) => { if (bal.has(c)) bal.set(c, bal.get(c) - q); });

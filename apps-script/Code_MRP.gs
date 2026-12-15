@@ -72,7 +72,7 @@ const MRP_HEAD = {
   // BULAN/WEEK DATANG = perkiraan week barang datang yang dipilih saat konfirmasi (kosong = ikut tanggal jadwal PO)
   KONFIRMASI_INCOMING: { head: ['NO PO', 'KODE', 'JADWAL KE', 'QTY', 'TGL JADWAL SAAT KONFIRMASI', 'CATATAN', 'DIUBAH', 'BULAN DATANG', 'WEEK DATANG', 'TANGGAL DATANG'], text: [1, 2, 3, 5, 6, 7, 8, 9, 10] },
   // Material pengganti (RM / PM): hanya untuk perhitungan PR. Kebutuhan, stok, dan OS PO LAMA + BARU digabung; PR diusulkan untuk BARU.
-  // Pengganti RM per SKU: formula RM disesuaikan (List Adjustment). BARIS = JSON [{c: kode, o: takaran lama, n: takaran baru per 1.000 kg, m: 'H' habiskan dulu / 'L' langsung}]
+  // Pengganti RM per SKU: formula RM disesuaikan (List Adjustment). BARIS = JSON [{c: kode, o: takaran lama, n: takaran baru per 1.000 kg, m: 'H' habiskan dulu / 'F' ikut pergantian formula / 'L' langsung mulai hari ini}]
   PENGGANTI_RM: { head: ['SKU', 'BOM ACUAN', 'AKTIF', 'BARIS', 'CATATAN', 'DIUBAH', 'KELOMPOK', 'IKUT L6M'], text: [1, 2, 3, 4, 5, 6, 7, 8] },
   MATERIAL_PENGGANTI: { head: ['LAMA', 'BARU', 'PAKAI STOK LAMA', 'AKTIF', 'CATATAN', 'DIUBAH', 'SKU'], text: [1, 2, 3, 4, 5, 6, 7] },
   PC_CP_MO: { head: ['JENIS', 'NO MO', 'KODE SKU', 'KODE MATERIAL', 'NAMA MATERIAL', 'QTY', 'UoM', 'FILE', 'DIUBAH'], text: [1, 2, 3, 4, 5, 7, 8, 9] },
@@ -355,7 +355,7 @@ function saveRmSub_(ss, row, now) {
   const sku = s_(row.sku); if (!sku) throw new Error('SKU kosong.');
   let lines = row.lines || [];
   if (typeof lines === 'string') lines = JSON.parse(lines);
-  const json = JSON.stringify(lines.map(x => ({ c: s_(x.c), o: Number(x.o) || 0, n: Number(x.n) || 0, m: s_(x.m) === 'L' ? 'L' : 'H' })).filter(x => x.c));
+  const json = JSON.stringify(lines.map(x => ({ c: s_(x.c), o: Number(x.o) || 0, n: Number(x.n) || 0, m: ['L', 'F'].indexOf(s_(x.m)) >= 0 ? s_(x.m) : 'H' })).filter(x => x.c));
   if (sh.getMaxColumns() < 8) sh.insertColumnsAfter(sh.getMaxColumns(), 8 - sh.getMaxColumns());
   sh.getRange(1, 7, 1, 2).setValues([['KELOMPOK', 'IKUT L6M']]).setFontWeight('bold');
   const out = [sku, s_(row.bom), s_(row.aktif) === 'N' ? 'N' : 'Y', json, s_(row.catatan), now, s_(row.grp), s_(row.l6m) === 'N' ? 'N' : 'Y'];
