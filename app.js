@@ -6177,7 +6177,7 @@
         ekTip = r.moEk ? ` · pakai batch ekstrak ${r.moEk} (${fmtKg(r.ekKg) || 0} kg)` : ' · batch ekstrak belum dipilih';
       }
       const ob = moOldBom(r), rmI = phRmInfo(r), obTxt = (ob.length ? `<span class="ph-oldbom">BoM lama: ${ob.map((x) => esc(x.lama)).join(', ')}</span>` : '') + (rmI && !rmI.past ? `<span class="ph-rmf${rmI.neu ? ' is-new' : ''}">${rmI.neu ? 'formula baru' : rmI.part ? 'formula lama + langsung' : 'formula lama'}</span>` : ''),
-        obTip = (ob.length ? ` · BoM MO masih memakai ${ob.map((x) => `${x.lama} (pengganti ${x.baru})`).join(', ')} — dihitung sesuai BoM MO` : '') + (rmI && !rmI.past ? ` · Pengganti RM: ${rmI.neu ? 'formula baru' : 'formula lama'} (${rmI.use.join(', ')})` : '');
+        obTip = (ob.length ? ` · BoM MO masih memakai ${ob.map((x) => `${x.lama} (pengganti ${x.baru})`).join(', ')} — dihitung sesuai BoM MO` : '') + (rmI && !rmI.past ? ` · Pengganti RM: ${rmI.neu ? 'formula baru' : rmI.part ? 'formula lama + baris Langsung' : 'formula lama'} (${rmI.use.join(', ')})` : '');
       return `<button type="button" class="ph-chip${dirty}${ek ? ' is-ek' : ''}${extra || ''}" data-no="${esc(r.no)}"${edit ? ' draggable="true"' : ''} title="${esc(r.no + ' · ' + r.code + ' ' + r.name + ekTip + obTip)}${edit ? ' · seret ke hari lain atau klik untuk ubah tanggal' : ''}"><b>${esc(r.no)}</b>${isMan(r.no) ? '<i class="kf-mant">M</i>' : ''} <small>${planUnit(r.code) === 'pcs' ? fmtQ(r.qty) + ' pcs' : (r.kg !== '' ? fmtKg(r.kg) : fmtQ(r.qty)) + ' kg'}</small><span class="ph-cc">${esc(r.code)} ${esc(r.name)}</span>${ekTxt}${obTxt}</button>`;
   }
   // Kolom Belum diplot: semua MO tanpa tanggal (semua week, tanpa week, termasuk ekstrak), dikelompokkan per week; punya kotak cari sendiri
@@ -6519,7 +6519,7 @@
     const ekDel = !kfIsEk(r.code) && r.moEk && !kfRows().some((x) => x.no !== no && x.moEk === r.moEk) ? r.moEk : '';
     openDialog({
       title: `Tanggal produksi ${no}`, ok: 'Terapkan',
-      body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)} · ${fmtQ(r.qty)} ${esc(r.uom)}. Plotting Week ikut tanggal yang dipilih.</p>${(() => { const x = phRmInfo(r); return x && !x.past ? `<p class="rms-note">Pengganti RM: <b>${x.neu ? 'formula baru' : 'formula lama'}</b> — ${esc(x.use.join(' · ') || '–')}${x.neu ? '' : '. Stok material "Habiskan dulu" masih cukup untuk MO ini.'}</p>` : ''; })()}
+      body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)} · ${fmtQ(r.qty)} ${esc(r.uom)}. Plotting Week ikut tanggal yang dipilih.</p>${(() => { const x = phRmInfo(r); return x && !x.past ? `<p class="rms-note">Pengganti RM: <b>${x.neu ? 'formula baru' : x.part ? 'formula lama + baris Langsung' : 'formula lama'}</b> — ${esc(x.use.join(' · ') || '–')}${x.neu ? '' : '. Stok material "Habiskan dulu" masih cukup untuk MO ini.'}</p>` : ''; })()}
         <label class="field"><span>Tanggal produksi</span><input type="date" name="tgl" value="${esc(r.tgl || '')}"></label>
         <p class="hint">Kosongkan untuk mengembalikan ke "Belum diplot" (week tetap).</p>
         <p class="ph-delrow"><button type="button" class="btn btn-ghost btn-sm danger" id="phDelBtn">Hapus MO ini</button><small class="muted">${ekDel ? `MO ekstrak ${esc(ekDel)} ikut dihapus. ` : ''}Masuk kolom Hapus dulu; terhapus dari Sheet saat Simpan perubahan.</small></p>`,
