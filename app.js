@@ -8399,10 +8399,11 @@
       if (open - use < -1e-9) { const f = use > 1e-9 ? Math.max(0, Math.min(1, open / use)) : 0, days = Math.round((Date.parse(B.cols[i].de) - Date.parse(B.cols[i].d)) / 864e5) + 1; d2 = ltAddDays(B.cols[i].d, f * days); break; }
       s2 = open - use;
     }
+    let fin = st; for (let i = 0; i < n; i++) fin += poEv.filter((x) => B.colOfDate(x.d) === i).reduce((t, x) => t + x.q, 0) - (o ? o.w[i] : 0) - extra[i];
     // 3) + rata-rata SO untuk bulan tanpa plan (proyeksi Material LT)
     let d3 = '';
     if (SO) { const L = ltCalc(c, { SO, pr: false }); if (L) { const x = L.proj.find((p) => p.sal < -1e-9); if (x) { const f = x.use > 1e-9 ? Math.max(0, Math.min(1, x.open / x.use)) : 0; d3 = ltAddDays(x.b + '-01', f * ltDays(x.b)); } else d3 = 'aman'; } }
-    return { st: R3h(st), d1, d2, d3, end: R3h(s2) };
+    return { st: R3h(st), d1, d2, d3, end: R3h(fin) };
   }
   const R3h = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
   async function renderRmSubs() {
@@ -8431,10 +8432,10 @@
     A.forEach((R) => { const ex = new Map(rmExisting(bomById(R.sku, R.bom)).map((x) => [x.c, x.q])); R.lines.forEach((x) => { const o = ex.get(x.c) || 0; if (!codes.has(x.c)) codes.set(x.c, []); codes.get(x.c).push({ R, role: x.n < o - 1e-12 ? (x.m === 'H' ? 'Habiskan dulu' : 'Dikurangi (langsung)') : o ? 'Bertambah' : 'Baru' }); }); });
     const B = stkBase();
     $('rmsSum').innerHTML = [...codes].filter(([c]) => !MRP.byProduct.has(c)).map(([c, roles]) => {
-      const H = rmHabisDates(c, SO), u = esc((MRP.master.get(c) || {}).uom || ''), p = B.rm && B.rm.pools.get(c);
+      const H = rmHabisDates(c, SO), u = esc((MRP.master.get(c) || {}).uom || '');
       const dt = (d) => (!d ? '<span class="muted">tidak habis s/d akhir horizon</span>' : d === 'aman' ? '<span class="muted">tidak habis (36 bln)</span>' : `<b class="${d <= ltAddDays(todayStr(), 14) ? 'pl-bad' : ''}">${fmtDate(d)}</b>`);
       return `<tr><td><b class="mono">${esc(c)}</b><small class="sub-nm">${esc(nm(c))}</small></td><td><small>${[...new Set(roles.map((x) => x.role))].map(esc).join(', ')}</small></td><td class="num">${prNumTxt(H.st) || 0} <small class="muted">${u}</small></td>
-        <td>${dt(H.d1)}</td><td>${dt(H.d2)}</td><td>${SO ? dt(H.d3) : '<span class="muted">SO CSL tidak bisa dimuat</span>'}</td><td class="num">${p ? `${prNumTxt(R3h(p.avail[B.n - 1])) || 0} <small class="muted">${u}</small>` : '–'}</td><td><small>${esc([...new Set(roles.map((x) => x.R.sku))].join(', '))}</small></td></tr>`;
+        <td>${dt(H.d1)}</td><td>${dt(H.d2)}</td><td>${SO ? dt(H.d3) : '<span class="muted">SO CSL tidak bisa dimuat</span>'}</td><td class="num${H.end < -1e-9 ? ' pl-bad' : ''}">${prNumTxt(H.end) || 0} <small class="muted">${u} · s/d ${esc(fmtDate(B.end))}</small></td><td><small>${esc([...new Set(roles.map((x) => x.R.sku))].join(', '))}</small></td></tr>`;
     }).join('') || '<tr class="empty"><td colspan="8">Belum ada RM yang dipantau.</td></tr>';
     $('rmsInfo').innerHTML = `${A.length} SKU aktif dari ${L.length}. Perhitungan per ${esc(fmtDate(B.today))}.` + (!P.hasRmSubs ? ' <span class="pl-bad">Apps Script MRP perlu diperbarui (versi dengan PENGGANTI_RM) supaya bisa dibaca &amp; disimpan.</span>' : '') + (!ed ? ' Masuk Mode edit untuk menambah / mengubah.' : '');
   }

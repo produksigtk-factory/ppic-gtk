@@ -1394,7 +1394,7 @@
         </div>
         <div class="table-wrap"><table class="po-table rms-t"><thead><tr><th>SKU</th><th>BoM acuan</th><th>List Adjustment (per 1.000 kg)</th><th>Beralih ke formula adjustment</th><th>Status</th><th></th></tr></thead><tbody id="rmsRows"></tbody></table></div>
         <h3 class="rms-h">Ringkasan RM yang dipantau</h3>
-        <div class="table-wrap"><table class="po-table rms-sum"><thead><tr><th>Material</th><th>Peran</th><th class="num">Stok terkini</th><th title="Stok terkini + PO terjadwal − pemakaian MO yang sudah terbit (formula sesudah adjustment)">Habis menurut MO terbit</th><th title="+ sisa plan bulan berjalan & plan bulan berikutnya">Habis menurut MO + plan</th><th title="+ rata-rata SO 6 bulan untuk bulan tanpa plan">Habis menurut MO + plan + L6M</th><th class="num" title="Saldo material Habiskan dulu di akhir horizon plan sesudah semua SKU beralih">Sisa akhir horizon plan</th><th>SKU terkait</th></tr></thead><tbody id="rmsSum"></tbody></table></div>
+        <div class="table-wrap"><table class="po-table rms-sum"><thead><tr><th>Material</th><th>Peran</th><th class="num">Stok terkini</th><th title="Stok terkini + PO terjadwal − pemakaian MO yang sudah terbit (formula sesudah adjustment)">Habis menurut MO terbit</th><th title="+ sisa plan bulan berjalan & plan bulan berikutnya">Habis menurut MO + plan</th><th title="+ rata-rata SO 6 bulan untuk bulan tanpa plan">Habis menurut MO + plan + L6M</th><th class="num" title="Stok terkini + PO terjadwal − semua pemakaian (MO + plan) s/d akhir horizon plan">Sisa akhir horizon plan</th><th>SKU terkait</th></tr></thead><tbody id="rmsSum"></tbody></table></div>
         <p class="hint"><b>Cara hitung:</b> pilih SKU, website memakai BoM aktifnya sebagai acuan (List Existing). List Adjustment = RM yang takarannya berubah (0 = tidak dipakai lagi, kode baru = tambahan), per 1.000 kg produk; ekstrak boleh dimasukkan dan diurai lewat BoM aktif ekstrak. Formula adjustment dipakai untuk <b>MO terjadwal dan plan</b> (Proyeksi Stok, Kebutuhan Material, Control Material, Perlu Buka PO, Formulir PR, Material LT, Suggest, Cek Kapasitas). MO yang sudah jalan dan MO yang BoM-nya bukan BoM acuan tetap dihitung persis BoM-nya. <b>Habiskan dulu:</b> formula lama dipakai selama semua material "Habiskan dulu" masih cukup untuk satu MO / potongan plan utuh (urut jadwal produksi, stok dibagi dengan SKU lain); begitu tidak cukup, SKU pindah utuh ke formula adjustment seterusnya. <b>Langsung:</b> formula adjustment berlaku mulai hari ini. Tanggal habis memakai stok terkini + PO terjadwal (PO telat tidak dihitung). Data tersimpan di tab PENGGANTI_RM (Google Sheet MRP).</p>
       </section>
       <section id="view-pr-rekap" class="view" hidden>
@@ -1478,7 +1478,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=d5fe674d"></script>
+<script src="app.js?v=c7d81a76"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>
