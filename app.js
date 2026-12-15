@@ -168,9 +168,9 @@
     'cslb/weekly':        { view: 'view-csl-weekly',        crumb: 'CSL Beauty',                title: 'Weekly Review',   actions: 'csl' },
     'pr/rekap':          { view: 'view-pr-rekap',          crumb: 'Purchase Request',          title: 'Rekap PR',        actions: 'po' },
     'pr/form':           { view: 'view-pr-form',           crumb: 'Purchase Request',          title: 'Formulir PR',     actions: 'po' },
-    'mrp/pengganti':     { view: 'view-pr-subs',           crumb: 'MRP',                       title: 'Material Pengganti', actions: 'mrp' },
+    'mrp/pengganti':     { view: 'view-pr-subs',           crumb: 'MRP',                       title: 'Pengganti PM', actions: 'mrp' },
     'mrp/pengganti-rm':  { view: 'view-mrp-rmsub',         crumb: 'MRP',                       title: 'Pengganti RM', actions: 'mrp' },
-    'pr/pengganti':      { view: 'view-pr-subs',           crumb: 'MRP',                       title: 'Material Pengganti', actions: 'mrp' },
+    'pr/pengganti':      { view: 'view-pr-subs',           crumb: 'MRP',                       title: 'Pengganti PM', actions: 'mrp' },
     'prlt/rekap':        { view: 'view-pr-rekap',          crumb: 'Purchase Request',          title: 'Rekap PR',        actions: 'po' },
     'prlt/form':         { view: 'view-pr-form',           crumb: 'Purchase Request',          title: 'Formulir PR',     actions: 'po' },
     'prlt/material':     { view: 'view-prlt-mat',          crumb: 'Purchase Request',          title: 'Material LT & Saran Buka PO', actions: 'po' },
@@ -8302,9 +8302,9 @@
     };
     const skuBox = (lama, sel) => { const C = skuCands(lama); const taken = (k) => L.find((y, j) => j !== i && y.lama === lama && y.skus.includes(k));
       return C.length ? C.map((k) => { const t = taken(k); return `<label class="tb-check sub-sku${t ? ' is-taken' : ''}"${t ? ` title="Sudah diganti ke ${esc(t.baru)} di pasangan lain"` : ''}><input type="checkbox" name="sku_${esc(k)}" data-subsku="${esc(k)}"${sel.includes(k) ? ' checked' : ''}${t ? ' disabled' : ''}> <b>${esc(k)}</b> <small>${t ? `→ ${esc(t.baru)}` : esc(((P.skus.get(k) || {}).name) || ((MRP.master.get(k) || {}).name) || '')}</small></label>`; }).join('') : '<span class="muted">Isi kode lama dulu / tidak ada SKU yang memakai material ini.</span>'; };
-    const opts = [...MRP.master.values()].filter((m) => rmpmOf(m.code)).map((m) => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
+    const opts = [...MRP.master.values()].filter((m) => rmpmOf(m.code) === 'PM').map((m) => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
     openDialog({
-      title: i >= 0 ? `Ubah pasangan ${x.lama} → ${x.baru}` : 'Tambah material pengganti', ok: 'Simpan',
+      title: i >= 0 ? `Ubah pasangan ${x.lama} → ${x.baru}` : 'Tambah Pengganti PM', ok: 'Simpan',
       body: `<div class="form-grid"><label class="field"><span>Kode material lama *</span><input name="lama" value="${esc(x.lama)}" list="subMat" required autocomplete="off"><small class="muted" id="subNmL">${esc(((MRP.master.get(x.lama) || {}).name) || '')}</small></label>
         <label class="field"><span>Kode material baru *</span><input name="baru" value="${esc(x.baru)}" list="subMat" required autocomplete="off"><small class="muted" id="subNmB">${esc(((MRP.master.get(x.baru) || {}).name) || '')}</small></label>
         <label class="field"><span>Stok lama</span><select name="pakai"><option value="Y"${x.pakai ? ' selected' : ''}>Ya, habiskan dulu (ikut mengurangi kekurangan)</option><option value="N"${x.pakai ? '' : ' selected'}>Tidak dipakai (stok & PO lama diabaikan)</option></select></label>
@@ -8314,13 +8314,12 @@
           <label class="tb-check"><input type="radio" name="skumode" value="pick"${x.skus.length ? ' checked' : ''}> Hanya SKU yang dicentang</label>
           <div class="sub-skul" id="subSkuL"${x.skus.length ? '' : ' hidden'}>${skuBox(x.lama, x.skus)}</div>
           <p class="hint">SKU yang tidak dicentang tetap memakai material lama: kebutuhannya tetap di material lama (masih bisa di-PR-kan), dan stok lama dipakai untuk SKU itu lebih dulu; sisanya baru ikut mengurangi kekurangan material baru.</p></div>
-        <p class="hint">Material RM atau PM (lama dan baru harus golongan sama). Material lama tidak diusulkan PR.<br><b>Habiskan dulu:</b> stok &amp; OS PO material lama dipakai lebih dulu untuk SKU yang berganti, sisanya dari material baru (PR, Suggest Produksi). Bila material lama sudah tidak ada di BoM aktif mana pun, stok lamanya dihitung sebagai stok material baru di semua menu (Plotting Harian, Proyeksi Stok, PR, Suggest).<br><b>Tidak dipakai:</b> stok &amp; OS PO material lama diabaikan; seluruh kebutuhan SKU yang berganti langsung ke material baru.</p>`,
+        <p class="hint">Hanya PM → PM. Penggantian RM pakai menu <b>Pengganti RM</b>. Material lama tidak diusulkan PR.<br><b>Habiskan dulu:</b> stok &amp; OS PO material lama dipakai lebih dulu untuk SKU yang berganti, sisanya dari material baru (PR, Suggest Produksi). Bila material lama sudah tidak ada di BoM aktif mana pun, stok lamanya dihitung sebagai stok material baru di semua menu (Plotting Harian, Proyeksi Stok, PR, Suggest).<br><b>Tidak dipakai:</b> stok &amp; OS PO material lama diabaikan; seluruh kebutuhan SKU yang berganti langsung ke material baru.</p>`,
       onSubmit: async (fd) => {
         const lama = String(fd.lama || '').trim(), baru = String(fd.baru || '').trim();
         if (!lama || !baru) throw new Error('Kode lama dan baru wajib diisi.');
         if (lama === baru) throw new Error('Kode lama dan baru tidak boleh sama.');
-        [lama, baru].forEach((c) => { if (!MRP.master.has(c)) throw new Error(`Kode ${c} tidak ada di Daftar Material.`); if (!rmpmOf(c)) throw new Error(`${c} bukan material RM / PM (kategori ${(MRP.master.get(c) || {}).kat || '–'}).`); });
-        if (rmpmOf(lama) !== rmpmOf(baru)) throw new Error(`${lama} (${rmpmOf(lama)}) dan ${baru} (${rmpmOf(baru)}) beda golongan. Pasangan harus RM → RM atau PM → PM.`);
+        [lama, baru].forEach((c) => { if (!MRP.master.has(c)) throw new Error(`Kode ${c} tidak ada di Daftar Material.`); if (rmpmOf(c) === 'RM') throw new Error(`${c} adalah RM. Penggantian RM pakai menu Pengganti RM.`); if (rmpmOf(c) !== 'PM') throw new Error(`${c} bukan material PM (kategori ${(MRP.master.get(c) || {}).kat || '–'}).`); });
         const others = L.filter((_, j) => j !== i);
         const skusSel = fd.skumode === 'pick' ? [...$('dlgBody').querySelectorAll('[data-subsku]:checked')].map((c) => c.dataset.subsku) : [];
         const same = others.filter((y) => y.lama === lama);
@@ -8483,7 +8482,7 @@
           const c = String(x.c || '').trim(); if (!c) return;
           if (seen.has(c)) throw new Error(`${c} dobel di List Adjustment.`); seen.add(c);
           if (!MRP.master.has(c) && !MRP.byProduct.has(c)) throw new Error(`Kode ${c} tidak ada di Daftar Material.`);
-          if (rmpmOf(c) !== 'RM' && !MRP.byProduct.has(c)) throw new Error(`${c} bukan RM / ekstrak. PM tetap memakai menu Material Pengganti.`);
+          if (rmpmOf(c) !== 'RM' && !MRP.byProduct.has(c)) throw new Error(`${c} bukan RM / ekstrak. PM pakai menu Pengganti PM.`);
           const nn = Number(x.n); if (!(nn >= 0)) throw new Error(`Takaran baru ${c} tidak valid.`);
           const o = ex.get(c) || 0; if (Math.abs(nn - o) < 1e-12) return;
           lines.push({ c, o, n: nn, m: nn < o ? x.m : 'H' });
