@@ -6221,7 +6221,7 @@
     const qm = $('phMQ').value.trim().toLowerCase();
     if (qm) rows = rows.filter((r) => (r.code + ' ' + r.name).toLowerCase().includes(qm));
     rows = rows.filter(phGrpOk);
-    if ($('phSub').checked) { const sc = subCodes(); rows = rows.filter((r) => sc.has(r.code)); }
+    if ($('phSub').checked) { const sc = phSubCodes(); rows = rows.filter((r) => sc.has(r.code)); }
     if (show === 'short') rows = rows.filter((r) => r.short >= 0);
     rows.sort((a, b) => (a.short < 0) - (b.short < 0) || a.short - b.short || a.code.localeCompare(b.code, 'id', { numeric: true }));
     P.phVis = rows;
@@ -6248,6 +6248,8 @@
   };
   const phSubTag0 = (c) => (P.subs || []).filter((y) => y.aktif && y.lama === c).map((x) => `<span class="ph-subtag" title="Material Pengganti: di perhitungan PR, kebutuhan ${x.skus.length ? 'SKU ' + esc(x.skus.join(', ')) : 'semua SKU'} dibeli sebagai ${esc(x.baru)}. Angka di Plotting Harian tetap mengikuti BoM.">diganti → ${esc(x.baru)}${x.skus.length ? ' (SKU tertentu)' : ''}</span>`).join('');
   const phSubTag = (c) => phSubTag0(c) + phRmTag(c);
+  // filter "Hanya material pengganti": pasangan Pengganti PM + RM di List Adjustment Pengganti RM (aktif)
+  const phSubCodes = () => { const sc = new Set(subCodes()); (P.rmSubs || []).filter((R) => R.aktif).forEach((R) => R.lines.forEach((x) => sc.add(x.c))); return sc; };
   const phGrpOk = (r) => { const g = $('phGrp').value; return !g || phGrp(r.code) === g; };
   /* Plotting Harian · bulan berikutnya: saldo akhir bulan berjalan (MO harian) lalu Plan bulan tiap bulan berikutnya — sama dengan Lampiran PR */
   function renderHarianNext() {
@@ -6261,7 +6263,7 @@
     const rows = [];
     B.M.forEach((o, code) => {
       if (isFg(code) || kfIsEk(code) || !mi.some((i) => o.w[i] > 1e-9)) return;
-      if ($('phSub').checked && !subCodes().has(code)) return;
+      if ($('phSub').checked && !phSubCodes().has(code)) return;
       const d = prCalc(code, 'all', []); if (!d) return;
       const open = lastW >= 0 ? d.cols[lastW].sal : d.stok;
       const fi = mi.find((i) => d.cols[i].sal < -1e-9);

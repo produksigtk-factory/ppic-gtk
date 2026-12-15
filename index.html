@@ -675,7 +675,7 @@
               <div class="pj-seg" id="phBasis" role="group" aria-label="Basis kebutuhan"><button type="button" data-b="plan" aria-pressed="true" title="Pemakaian dari MO Plotting Harian × BoM MO (sama dengan Formulir PR)">BoM MO</button><button type="button" data-b="cons" aria-pressed="false">PC + CP</button></div>
               <label class="ph-sel"><span class="sr">Kelompok material</span><select id="phGrp"><option value="">RM &amp; PM</option><option value="RM">RM saja</option><option value="PM">PM saja</option><option value="X">Lainnya</option></select></label>
               <label class="ph-sel"><span class="sr">Tampilkan material</span><select id="phShow"><option value="short">Yang akan kurang</option><option value="all">Semua di week ini</option></select></label>
-              <label class="tb-check" title="Perhatian khusus: hanya material yang ada di Material Pengganti (lama atau baru). MO yang BoM-nya masih memakai material lama ditandai kuning di papan."><input type="checkbox" id="phSub"> Hanya material pengganti</label>
+              <label class="tb-check" title="Perhatian khusus: hanya material di Pengganti PM (lama atau baru) dan RM di List Adjustment Pengganti RM. MO yang BoM-nya masih memakai material lama ditandai kuning di papan."><input type="checkbox" id="phSub"> Hanya material pengganti</label>
               <label class="tb-check ph-inclun" title="ON: sisa plan tanpa MO dan MO tanpa tanggal ikut memotong saldo di hari pertama week. OFF: hanya di kolom Belum dijadwalkan & Saldo akhir week."><input type="checkbox" id="phInclUn"> Potong saldo harian dengan yang belum dijadwalkan</label>
               <label class="tb-search ph-mq"><span class="sr">Cari material</span><input type="search" id="phMQ" placeholder="Cari kode / nama material"></label>
               <button class="btn btn-ghost btn-sm" id="phTblExport" type="button" title="Unduh tabel ini sesuai filter yang tampil">Unduh Excel</button>
@@ -1478,7 +1478,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=785571ec"></script>
+<script src="app.js?v=f87ea7c8"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>
