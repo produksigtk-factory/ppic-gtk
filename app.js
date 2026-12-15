@@ -8554,6 +8554,8 @@
     });
     paint();
   }
+  // Simulasi Pengganti RM di tab ini saja (tidak disimpan) — untuk uji perhitungan; null = kembali ke data tersimpan
+  window.PPIC_RMSIM = (rows) => { if (!rows) { if (P._rmSaved) { setRmSubs(P._rmSaved); P._rmSaved = null; } return 'kembali'; } if (!P._rmSaved) P._rmSaved = (P.rmSubs || []).map((R) => [R.sku, R.bom, R.aktif ? 'Y' : 'N', JSON.stringify(R.lines), R.cat, R.time, R.grp, R.l6m ? 'Y' : 'N']); setRmSubs(rows); return (P.rmSubs || []).length; };
   if ($('rmsAdd')) {
     $('rmsAdd').addEventListener('click', () => needEdit(() => rmDialog(-1)));
     $('rmsRows').addEventListener('click', (e) => {
