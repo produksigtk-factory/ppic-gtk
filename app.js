@@ -10302,7 +10302,13 @@
         poRowsOf(L).forEach((r) => { let left = r.sisa; (r.sched || []).filter((sc) => sc.status !== 'Done' && sc.date).sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((sc) => { const q = Math.min(left, Math.max(0, (Number(sc.qty) || 0) - (Number(sc.rec) || 0))); if (!(q > 0)) return; left -= q; if (sc.date >= tm && sc.date <= end) stream.push({ t: 0, L, q, sd: sc.date }); }); });
         so.extra.forEach((q, k) => { if (q) stream.push({ t: 1, L, q: -q, sd: cols[k].d }); });
       });
-      evs.forEach((ev) => stream.push({ t: ev.plan ? 3 : 2, ev, sd: ev.plan ? cols[ev.at].de : (ev.date || cols[ev.at].d), so: ordMap.has(ev.ref) ? ordMap.get(ev.ref) : 1e8 }));
+      // plan bulanan (bulan berikutnya) dibagi per week menurut jumlah hari (minggu berakhir Sabtu), tiap potongan dihitung di akhir week-nya
+      const wkParts = (d, de) => { const out = []; let a = d; while (a <= de) { const dt = new Date(a + 'T00:00:00'), toSat = 6 - dt.getDay(); let e = ltAddDays(a, toSat); if (e > de) e = de; out.push({ e, n: Math.round((Date.parse(e) - Date.parse(a)) / 864e5) + 1 }); a = ltAddDays(e, 1); } return out; };
+      evs.forEach((ev) => {
+        const so = ordMap.has(ev.ref) ? ordMap.get(ev.ref) : 1e8, c0 = cols[ev.at];
+        if (ev.plan && c0.kind === 'm') { const parts = wkParts(c0.d, c0.de), tot = parts.reduce((t, p) => t + p.n, 0); parts.forEach((p) => stream.push({ t: 3, ev: Object.assign({}, ev, { qty: (ev.qty * p.n) / tot }), sd: p.e, so })); }
+        else stream.push({ t: ev.plan ? 3 : 2, ev, sd: ev.plan ? c0.de : (ev.date || c0.d), so });
+      });
       stream.sort((a, b) => (a.sd < b.sd ? -1 : a.sd > b.sd ? 1 : 0) || a.t - b.t || (a.so || 0) - (b.so || 0) || String(a.ev ? a.ev.code : '').localeCompare(String(b.ev ? b.ev.code : '')));
       rmx.hab = new Map();
       stream.forEach((x) => {
