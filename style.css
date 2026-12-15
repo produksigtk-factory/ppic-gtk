@@ -2648,3 +2648,13 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 
 .lt-pr-on { display: block; color: #1f6f4a; font-size: 11px; }
 .lt-main td small.muted, .lt-main td small.pl-bad { display: block; }
+
+.rms-ul { margin: 0; padding-left: 16px; font-size: 12px; }
+.rms-note { display: block; margin-top: 4px; color: #6a4b00; background: #fff6dc; border-radius: 4px; padding: 3px 6px; font-size: 11.5px; }
+.rms-h { margin: 18px 0 6px; font-size: 14px; }
+.rms-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px; margin-top: 10px; }
+.rms-grid h4 { margin: 0 0 6px; font-size: 13px; }
+.rms-adj input[data-k=c] { width: 110px; } .rms-adj input[data-k=n] { width: 90px; }
+.rms-adj td small { display: block; max-width: 180px; }
+.rms-t td small, .rms-sum td small { display: block; }
+@media (max-width: 800px) { .rms-grid { grid-template-columns: 1fr; } }
