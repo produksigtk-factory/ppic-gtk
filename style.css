@@ -2674,3 +2674,7 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .rms-err { font-size: 12px; }
 .rms-warn { background: #fdecea; color: #8a1c12; }
 .rms-ed tr.is-dif td:first-child { box-shadow: inset 3px 0 0 #e0a100; }
+
+.rms-skut { margin: 4px 0 6px; } .rms-skut td, .rms-skut th { padding: 4px 8px; }
+.rms-grp { display: block; color: #1f6f4a; font-size: 11px; }
+.rms-skus .rms-skut { width: 100%; }

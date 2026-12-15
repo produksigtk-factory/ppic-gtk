@@ -73,7 +73,7 @@ const MRP_HEAD = {
   KONFIRMASI_INCOMING: { head: ['NO PO', 'KODE', 'JADWAL KE', 'QTY', 'TGL JADWAL SAAT KONFIRMASI', 'CATATAN', 'DIUBAH', 'BULAN DATANG', 'WEEK DATANG', 'TANGGAL DATANG'], text: [1, 2, 3, 5, 6, 7, 8, 9, 10] },
   // Material pengganti (RM / PM): hanya untuk perhitungan PR. Kebutuhan, stok, dan OS PO LAMA + BARU digabung; PR diusulkan untuk BARU.
   // Pengganti RM per SKU: formula RM disesuaikan (List Adjustment). BARIS = JSON [{c: kode, o: takaran lama, n: takaran baru per 1.000 kg, m: 'H' habiskan dulu / 'L' langsung}]
-  PENGGANTI_RM: { head: ['SKU', 'BOM ACUAN', 'AKTIF', 'BARIS', 'CATATAN', 'DIUBAH'], text: [1, 2, 3, 4, 5, 6] },
+  PENGGANTI_RM: { head: ['SKU', 'BOM ACUAN', 'AKTIF', 'BARIS', 'CATATAN', 'DIUBAH', 'KELOMPOK', 'IKUT L6M'], text: [1, 2, 3, 4, 5, 6, 7, 8] },
   MATERIAL_PENGGANTI: { head: ['LAMA', 'BARU', 'PAKAI STOK LAMA', 'AKTIF', 'CATATAN', 'DIUBAH', 'SKU'], text: [1, 2, 3, 4, 5, 6, 7] },
   PC_CP_MO: { head: ['JENIS', 'NO MO', 'KODE SKU', 'KODE MATERIAL', 'NAMA MATERIAL', 'QTY', 'UoM', 'FILE', 'DIUBAH'], text: [1, 2, 3, 4, 5, 7, 8, 9] },
 };
@@ -344,10 +344,10 @@ function saveSubs_(ss, rows, now) {
 }
 
 /* ---------- Pengganti RM per SKU (tab PENGGANTI_RM) ---------- */
-// [sku, bom acuan, aktif Y/N, baris JSON, catatan, diubah]
+// [sku, bom acuan, aktif Y/N, baris JSON, catatan, diubah, kelompok, ikut L6M Y/N]
 function readRmSubs_(ss, tz) {
   const sh = ss.getSheetByName(MRP_CONFIG.RMSUB_SHEET);
-  return rows_(sh, 6).map(r => [s_(r[0]), s_(r[1]), s_(r[2]) || 'Y', s_(r[3]), s_(r[4]), d_(r[5], tz, 'yyyy-MM-dd HH:mm')]);
+  return rows_(sh, sh ? Math.max(6, Math.min(8, sh.getMaxColumns())) : 8).map(r => [s_(r[0]), s_(r[1]), s_(r[2]) || 'Y', s_(r[3]), s_(r[4]), d_(r[5], tz, 'yyyy-MM-dd HH:mm'), s_(r[6]), s_(r[7]) || 'Y']);
 }
 // Simpan satu SKU (tambah atau ganti baris SKU yang sama)
 function saveRmSub_(ss, row, now) {
@@ -356,11 +356,13 @@ function saveRmSub_(ss, row, now) {
   let lines = row.lines || [];
   if (typeof lines === 'string') lines = JSON.parse(lines);
   const json = JSON.stringify(lines.map(x => ({ c: s_(x.c), o: Number(x.o) || 0, n: Number(x.n) || 0, m: s_(x.m) === 'L' ? 'L' : 'H' })).filter(x => x.c));
-  const out = [sku, s_(row.bom), s_(row.aktif) === 'N' ? 'N' : 'Y', json, s_(row.catatan), now];
+  if (sh.getMaxColumns() < 8) sh.insertColumnsAfter(sh.getMaxColumns(), 8 - sh.getMaxColumns());
+  sh.getRange(1, 7, 1, 2).setValues([['KELOMPOK', 'IKUT L6M']]).setFontWeight('bold');
+  const out = [sku, s_(row.bom), s_(row.aktif) === 'N' ? 'N' : 'Y', json, s_(row.catatan), now, s_(row.grp), s_(row.l6m) === 'N' ? 'N' : 'Y'];
   const last = sh.getLastRow(), keys = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => s_(r[0])) : [];
   const i = keys.indexOf(sku);
-  if (i >= 0) sh.getRange(i + 2, 1, 1, 6).setValues([out]); else sh.getRange(last + 1, 1, 1, 6).setValues([out]);
-  log_(ss, now, 'Pengganti RM', `${sku} · BoM ${out[1]} · ${lines.length} baris${out[2] === 'N' ? ' (nonaktif)' : ''}`);
+  if (i >= 0) sh.getRange(i + 2, 1, 1, 8).setValues([out]); else sh.getRange(last + 1, 1, 1, 8).setValues([out]);
+  log_(ss, now, 'Pengganti RM', `${sku} · BoM ${out[1]} · ${lines.length} baris${out[2] === 'N' ? ' (nonaktif)' : ''}${out[7] === 'N' ? ' · tidak ikut L6M' : ''}${out[6] ? ' · kelompok ' + out[6] : ''}`);
   return { rmSubs: readRmSubs_(ss, tz) };
 }
 function delRmSub_(ss, sku, now) {

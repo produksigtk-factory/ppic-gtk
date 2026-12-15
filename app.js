@@ -3647,12 +3647,14 @@
   function setRmSubs(list) {
     P.rmSubs = (list || []).map((r) => {
       let L = []; try { L = JSON.parse(r[3] || '[]') || []; } catch (e) { L = []; }
-      return { sku: String(r[0] || '').trim(), bom: String(r[1] || '').trim(), aktif: String(r[2] || 'Y').toUpperCase() !== 'N', cat: r[4] || '', time: r[5] || '',
+      return { sku: String(r[0] || '').trim(), bom: String(r[1] || '').trim(), aktif: String(r[2] || 'Y').toUpperCase() !== 'N', cat: r[4] || '', time: r[5] || '', grp: String(r[6] || '').trim(), l6m: String(r[7] || 'Y').toUpperCase() !== 'N',
         lines: L.map((x) => ({ c: String(x.c || '').trim(), o: Number(x.o) || 0, n: Number(x.n) || 0, m: x.m === 'L' ? 'L' : 'H' })).filter((x) => x.c) };
     }).filter((x) => x.sku);
     rmRev++; stkCache.clear(); ctlPerMemo.clear(); useMemo.key = '';
   }
   const rmOn = () => (P.rmSubs || []).some((x) => x.aktif);
+  // SKU di Pengganti RM yang "Ikut L6M / Forecast" dimatikan: hanya dihitung dari MO & plan (tidak dari rata-rata SO / forecast)
+  const rmNoL6m = (sku) => (P.rmSubs || []).some((x) => x.sku === sku && !x.l6m);
   function rmRuleOf(code, bom) { if (!bom) return null; const c = String(code || '').trim(); return (P.rmSubs || []).find((x) => x.aktif && x.sku === c && x.bom === bom.id) || null; }
   // material yang dikurangi + Habiskan dulu (RM saja; ekstrak tidak punya stok beli)
   const rmHabisOf = (R) => R.lines.filter((x) => x.m === 'H' && x.n < x.o - 1e-12 && !MRP.byProduct.has(x.c));
@@ -8412,29 +8414,31 @@
     if (state.routeKey !== 'mrp/pengganti-rm') return;
     $('rmsAdd').hidden = !ed;
     const L = P.rmSubs || [], nm = (c) => ((MRP.master.get(c) || P.skus.get(c) || {}).name || '');
+    const ord = L.map((R, i) => ({ R, i })).sort((a, b) => (a.R.grp || a.R.sku).localeCompare(b.R.grp || b.R.sku) || a.R.sku.localeCompare(b.R.sku));
     let SO = null; try { SO = (await ltSoMap()).m; } catch (e) { SO = null; }
     if (state.routeKey !== 'mrp/pengganti-rm') return;
     if (SO) rmLtPrep(SO);
-    box.innerHTML = L.map((R, i) => {
+    box.innerHTML = ord.map(({ R, i }) => {
+      const grpTxt = R.grp ? `<small class="rms-grp">kelompok: ${esc(L.filter((x) => x.grp === R.grp).map((x) => x.sku).join(', '))}</small>` : '';
       const b = bomById(R.sku, R.bom), act = activeBom(R.sku), ex = new Map(rmExisting(b).map((x) => [x.c, x.q]));
       const lines = R.lines.map((x) => { const o = ex.has(x.c) ? ex.get(x.c) : 0, d = x.n - o; return `<li><b class="mono">${esc(x.c)}</b> ${esc(nm(x.c))}: ${prNumTxt(o) || 0} → <b>${prNumTxt(x.n) || 0}</b> ${d < -1e-9 ? `<small class="${x.m === 'H' ? 'pl-warn-t' : 'muted'}">${x.m === 'H' ? 'habiskan dulu' : 'langsung'}</small>` : d > 1e-9 ? '<small class="muted">naik</small>' : ''}</li>`; }).join('');
       const warn = !b ? `<small class="pl-bad">BoM acuan ${esc(R.bom)} tidak ditemukan</small>` : act && act.id !== b.id ? `<small class="pl-warn-t">BoM aktif sekarang ${esc(refOf(act))} (${esc(act.id)}) ≠ acuan: plan memakai BoM aktif, jadi adjustment hanya untuk MO ber-BoM acuan</small>` : '';
       const oth = b ? rmOtherBoms(R.sku, b) : [];
       const note = oth.length ? `<small class="rms-note">ℹ Ada BoM lain: ${oth.map((y) => `${esc(refOf(y.bom))} (${esc(y.bom.id)}): ${y.diff.map((z) => `${esc(z.c)} ${prNumTxt(z.x) || 0}→${prNumTxt(z.y) || 0}`).join(', ')}`).join(' · ')}</small>` : '';
-      return `<tr class="${R.aktif ? '' : 'lp-dim'}"><td><b class="mono">${esc(R.sku)}</b><small class="sub-nm">${esc(nm(R.sku))}</small>${R.cat ? `<small class="muted">${esc(R.cat)}</small>` : ''}</td>
+      return `<tr class="${R.aktif ? '' : 'lp-dim'}"><td><b class="mono">${esc(R.sku)}</b><small class="sub-nm">${esc(nm(R.sku))}</small>${grpTxt}${R.cat ? `<small class="muted">${esc(R.cat)}</small>` : ''}</td>
         <td>${b ? `${esc(refOf(b))}<small class="muted">${esc(b.id)}</small>` : esc(R.bom)}${warn}</td><td><ul class="rms-ul">${lines || '<li class="muted">kosong</li>'}</ul>${note}</td><td>${rmSwitchTxt(R)}</td>
-        <td>${R.aktif ? '<span class="kf-w kf-ok">Aktif</span>' : '<span class="kf-w kf-todo">Nonaktif</span>'}${R.time ? `<small class="muted">${esc(R.time)}</small>` : ''}</td>
+        <td>${R.aktif ? '<span class="kf-w kf-ok">Aktif</span>' : '<span class="kf-w kf-todo">Nonaktif · tidak dihitung</span>'}${R.l6m ? '' : '<small class="pl-warn-t">tidak ikut L6M / Forecast</small>'}${R.time ? `<small class="muted">${esc(R.time)}</small>` : ''}</td>
         <td class="kf-act">${ed ? `<button type="button" class="btn-link" data-rmsed="${i}">Ubah</button> <button type="button" class="btn-link" data-rmson="${i}">${R.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> <button type="button" class="btn-link danger" data-rmsdel="${i}">Hapus</button>` : ''}</td></tr>`;
     }).join('') || `<tr class="empty"><td colspan="6">Belum ada SKU di Pengganti RM.${ed ? ' Klik "Tambah SKU".' : ' Masuk Mode edit untuk menambah.'}</td></tr>`;
     // ringkasan RM yang dipantau
     const A = L.filter((R) => R.aktif), codes = new Map();
-    A.forEach((R) => { const ex = new Map(rmExisting(bomById(R.sku, R.bom)).map((x) => [x.c, x.q])); R.lines.forEach((x) => { const o = ex.get(x.c) || 0; if (!codes.has(x.c)) codes.set(x.c, []); codes.get(x.c).push({ R, role: x.n < o - 1e-12 ? (x.m === 'H' ? 'Habiskan dulu' : 'Dikurangi (langsung)') : o ? 'Bertambah' : 'Baru' }); }); });
+    L.forEach((R) => { const ex = new Map(rmExisting(bomById(R.sku, R.bom)).map((x) => [x.c, x.q])); R.lines.forEach((x) => { const o = ex.get(x.c) || 0; if (!codes.has(x.c)) codes.set(x.c, []); codes.get(x.c).push({ R, role: x.n < o - 1e-12 ? (x.m === 'H' ? 'Habiskan dulu' : 'Dikurangi (langsung)') : o ? 'Bertambah' : 'Baru' }); }); });
     const B = stkBase();
     $('rmsSum').innerHTML = [...codes].filter(([c]) => !MRP.byProduct.has(c)).map(([c, roles]) => {
       const H = rmHabisDates(c, SO), u = esc((MRP.master.get(c) || {}).uom || '');
       const dt = (d) => (!d ? '<span class="muted">tidak habis s/d akhir horizon</span>' : d === 'aman' ? '<span class="muted">tidak habis (36 bln)</span>' : `<b class="${d <= ltAddDays(todayStr(), 14) ? 'pl-bad' : ''}">${fmtDate(d)}</b>`);
       return `<tr><td><b class="mono">${esc(c)}</b><small class="sub-nm">${esc(nm(c))}</small></td><td><small>${[...new Set(roles.map((x) => x.role))].map(esc).join(', ')}</small></td><td class="num">${prNumTxt(H.st) || 0} <small class="muted">${u}</small></td>
-        <td>${dt(H.d1)}</td><td>${dt(H.d2)}</td><td>${SO ? dt(H.d3) : '<span class="muted">SO CSL tidak bisa dimuat</span>'}</td><td class="num${H.end < -1e-9 ? ' pl-bad' : ''}">${prNumTxt(H.end) || 0} <small class="muted">${u} · s/d ${esc(fmtDate(B.end))}</small></td><td><small>${esc([...new Set(roles.map((x) => x.R.sku))].join(', '))}</small></td></tr>`;
+        <td>${dt(H.d1)}</td><td>${dt(H.d2)}</td><td>${SO ? dt(H.d3) : '<span class="muted">SO CSL tidak bisa dimuat</span>'}</td><td class="num${H.end < -1e-9 ? ' pl-bad' : ''}">${prNumTxt(H.end) || 0} <small class="muted">${u} · s/d ${esc(fmtDate(B.end))}</small></td><td><small>${[...new Set(roles.map((x) => x.R))].map((R) => `${esc(R.sku)}${R.aktif ? '' : ' <span class="muted">(tidak dihitung)</span>'}${R.l6m ? '' : ' <span class="pl-warn-t">(tidak ikut L6M)</span>'}`).join(', ')}</small></td></tr>`;
     }).join('') || '<tr class="empty"><td colspan="8">Belum ada RM yang dipantau.</td></tr>';
     $('rmsInfo').innerHTML = `${A.length} SKU aktif dari ${L.length}. Perhitungan per ${esc(fmtDate(B.today))}.` + (!P.hasRmSubs ? ' <span class="pl-bad">Apps Script MRP perlu diperbarui (versi dengan PENGGANTI_RM) supaya bisa dibaca &amp; disimpan.</span>' : '') + (!ed ? ' Masuk Mode edit untuk menambah / mengubah.' : '');
   }
@@ -8449,24 +8453,26 @@
     const matOpts = [...MRP.master.values()].filter((m) => rmpmOf(m.code) === 'RM' || MRP.byProduct.has(m.code)).map((m) => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
     // Beberapa SKU sekaligus: satu isian takaran baru berlaku untuk semua SKU yang dipilih; disimpan satu baris per SKU
     const D = { skus: [], adj: new Map(), add: [], err: '' };
+    const grp0 = R0 && R0.grp ? R0.grp : '', mates = R0 ? (grp0 ? L.filter((x) => x.grp === grp0) : [R0]) : [];
     const nf = (v) => prNumTxt(v) || 0, nmOf = (c) => ((MRP.master.get(c) || P.skus.get(c) || {}).name || '');
     const bomOf = (x) => bomById(x.sku, x.bom) || activeBom(x.sku);
     const addSku = (code, bomId) => {
       const c = String(code || '').trim(); D.err = ''; if (!c) return;
       if (D.skus.some((x) => x.sku === c)) { D.err = `${c} sudah dipilih.`; return; }
       const b = bomId ? bomById(c, bomId) : activeBom(c); if (!b) { D.err = `${c} tidak punya BoM.`; return; }
-      if ((!R0 || R0.sku !== c) && L.some((x) => x.sku === c)) { D.err = `${c} sudah ada di Pengganti RM. Ubah dari barisnya sendiri.`; return; }
-      D.skus.push({ sku: c, bom: b.id });
+      if (!mates.some((x) => x.sku === c) && L.some((x) => x.sku === c)) { D.err = `${c} sudah ada di Pengganti RM (kelompok lain). Ubah dari barisnya sendiri.`; return; }
+      const R = mates.find((x) => x.sku === c);
+      D.skus.push({ sku: c, bom: b.id, aktif: R ? R.aktif : true, l6m: R ? R.l6m : true });
     };
     if (R0) {
-      addSku(R0.sku, R0.bom);
+      mates.forEach((x) => addSku(x.sku, x.bom));
       const ex = new Map(rmExisting(bomById(R0.sku, R0.bom)).map((x) => [x.c, x.q]));
       R0.lines.forEach((x) => { if (ex.has(x.c)) D.adj.set(x.c, { n: x.n, m: x.m }); else D.add.push({ c: x.c, n: x.n }); });
     }
     const stTxt = (o, x) => { if (!x) return '<span class="muted">tetap</span>'; if (x.n <= 1e-12) return '<b class="pl-bad">tidak dipakai</b>'; if (x.n < o - 1e-12) return '<b class="pl-warn-t">turun</b>'; if (x.n > o + 1e-12) return '<b class="rms-up">naik</b>'; return '<span class="muted">tetap</span>'; };
     const paint = () => {
       const box = $('rmsBox'); if (!box) return;
-      $('rmsSkus').innerHTML = D.skus.map((x, j) => { const b = bomOf(x); return `<span class="rms-chip"><b class="mono">${esc(x.sku)}</b> ${esc(nmOf(x.sku))} <small class="muted">${esc(b ? refOf(b) + ' · ' + b.id : '')}</small>${R0 && x.sku === R0.sku ? '' : ` <button type="button" class="btn-link danger" data-skdel="${j}" aria-label="Hapus ${esc(x.sku)}">×</button>`}</span>`; }).join('') + (D.err ? `<span class="pl-bad rms-err">${esc(D.err)}</span>` : '');
+      $('rmsSkus').innerHTML = (D.skus.length ? `<table class="po-table rms-skut"><thead><tr><th>SKU</th><th>BoM acuan</th><th title="Formula adjustment dipakai di perhitungan">Aktif</th><th title="Tidak dicentang: SKU hanya dihitung dari MO & plan; rata-rata SO (L6M) / forecast tidak ikut — di Material LT (bulan tanpa plan) dan tambalan Perlu Buka PO">Ikut L6M / Forecast</th><th></th></tr></thead><tbody>${D.skus.map((x, j) => { const b = bomOf(x); return `<tr data-sk="${j}"><td><b class="mono">${esc(x.sku)}</b> ${esc(nmOf(x.sku))}</td><td><small>${esc(b ? refOf(b) + ' · ' + b.id : '')}</small></td><td><input type="checkbox" data-skf="aktif"${x.aktif ? ' checked' : ''}></td><td><input type="checkbox" data-skf="l6m"${x.l6m ? ' checked' : ''}></td><td>${D.skus.length > 1 || !R0 ? `<button type="button" class="btn-link danger" data-skdel="${j}">Keluarkan</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : '') + (D.err ? `<span class="pl-bad rms-err">${esc(D.err)}</span>` : '');
       if (!D.skus.length) { box.innerHTML = '<p class="muted">Pilih minimal satu SKU. Bisa beberapa SKU sekaligus bila perubahan RM-nya sama.</p>'; return; }
       const ex = D.skus.map((x) => new Map(rmExisting(bomOf(x)).map((y) => [y.c, y])));
       const codes = []; ex.forEach((m) => m.forEach((y, c) => { if (!codes.includes(c)) codes.push(c); }));
@@ -8493,7 +8499,7 @@
         <p class="hint"><b>Habiskan dulu</b>: formula lama dipakai selama stok RM ini masih cukup untuk satu MO utuh, sesudah itu pindah ke formula baru. <b>Langsung</b>: formula baru berlaku mulai hari ini. Takaran 0 = RM tidak dipakai lagi. Disimpan satu baris per SKU.</p>`;
     };
     openDialog({
-      title: R0 ? `Ubah Pengganti RM ${R0.sku}` : 'Tambah SKU ke Pengganti RM', ok: 'Simpan', wide: 'x',
+      title: R0 ? `Ubah Pengganti RM ${mates.map((x) => x.sku).join(', ')}` : 'Tambah SKU ke Pengganti RM', ok: 'Simpan', wide: 'x',
       body: `<div class="form-grid"><label class="field"><span>SKU (atau ekstrak) — bisa lebih dari satu</span><span class="rms-skuin"><input id="rmsSkuIn" list="rmsSku" autocomplete="off" placeholder="ketik kode / nama SKU"><button type="button" class="btn btn-ghost btn-sm" id="rmsSkuAdd">Tambah</button></span></label>
         <label class="field"><span>Catatan</span><input name="cat" value="${esc(R0 ? R0.cat : '')}"></label></div><div class="rms-skus" id="rmsSkus"></div><datalist id="rmsSku">${skuOpts}</datalist><datalist id="rmsMat">${matOpts}</datalist>
         <div id="rmsBox"></div>`,
@@ -8512,17 +8518,17 @@
             if (!(Number(y.n) > 0)) throw new Error(`Isi takaran baru untuk RM tambahan ${c}.`);
             const o = ex.get(c) || 0; if (Math.abs(Number(y.n) - o) > 1e-12) lines.push({ c, o, n: Number(y.n), m: 'H' });
           });
-          return { sku: x.sku, bom: b.id, lines };
+          return { sku: x.sku, bom: b.id, lines, aktif: x.aktif, l6m: x.l6m };
         });
-        if (rows.every((x) => !x.lines.length)) throw new Error('Belum ada perubahan takaran.');
-        const cat = String(fd.cat || '').trim();
+        if (rows.every((x) => !x.lines.length) && rows.every((x) => x.l6m)) throw new Error('Belum ada perubahan takaran.');
+        const cat = String(fd.cat || '').trim(), grp = rows.length > 1 ? grp0 || 'G' + Date.now().toString(36).toUpperCase() : '';
         for (const x of rows) {
-          if (!x.lines.length) continue;
-          const R = L.find((y) => y.sku === x.sku);
-          const res = await mrpApi('saveRmSub', { row: { sku: x.sku, bom: x.bom, aktif: R ? (R.aktif ? 'Y' : 'N') : 'Y', lines: x.lines, catatan: cat } });
+          const res = await mrpApi('saveRmSub', { row: { sku: x.sku, bom: x.bom, aktif: x.aktif ? 'Y' : 'N', l6m: x.l6m ? 'Y' : 'N', grp, lines: x.lines, catatan: cat } });
           setRmSubs(res.rmSubs || []);
         }
-        renderRmSubs(); toast(`Pengganti RM tersimpan: ${rows.filter((x) => x.lines.length).map((x) => x.sku).join(', ')}.`);
+        // SKU yang dikeluarkan dari kelompok saat diubah: barisnya dihapus
+        for (const x of mates.filter((y) => !rows.some((z) => z.sku === y.sku))) { const res = await mrpApi('delRmSub', { sku: x.sku }); setRmSubs(res.rmSubs || []); }
+        renderRmSubs(); toast(`Pengganti RM tersimpan: ${rows.map((x) => x.sku).join(', ')}.`);
         return '';
       },
     });
@@ -8532,6 +8538,7 @@
     inp.addEventListener('change', take);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
     $('rmsSkus').addEventListener('click', (e) => { const x = e.target.closest('[data-skdel]'); if (x) { D.skus.splice(Number(x.dataset.skdel), 1); D.err = ''; paint(); } });
+    $('rmsSkus').addEventListener('change', (e) => { const f = e.target.dataset.skf, tr = e.target.closest('tr[data-sk]'); if (!f || !tr) return; D.skus[Number(tr.dataset.sk)][f] = e.target.checked; });
     box.addEventListener('click', (e) => {
       if (e.target.id === 'rmsAddLine') { D.add.push({ c: '', n: '' }); paint(); const ins = box.querySelectorAll('[data-ad] input[data-k=c]'); if (ins.length) ins[ins.length - 1].focus(); return; }
       const x = e.target.closest('[data-addel]'); if (x) { D.add.splice(Number(x.dataset.addel), 1); paint(); }
@@ -8553,7 +8560,7 @@
       const b = e.target.closest('[data-rmsed],[data-rmson],[data-rmsdel]'); if (!b) return;
       const L = P.rmSubs || [];
       if (b.dataset.rmsed !== undefined) { needEdit(() => rmDialog(Number(b.dataset.rmsed))); return; }
-      if (b.dataset.rmson !== undefined) { const R = L[Number(b.dataset.rmson)]; needEdit(async () => { try { await saveRmSub({ sku: R.sku, bom: R.bom, aktif: R.aktif ? 'N' : 'Y', lines: R.lines, catatan: R.cat }, `${R.sku} ${R.aktif ? 'dinonaktifkan' : 'diaktifkan'}.`); } catch (err) { toast('Gagal: ' + err.message); } }); return; }
+      if (b.dataset.rmson !== undefined) { const R = L[Number(b.dataset.rmson)]; needEdit(async () => { try { await saveRmSub({ sku: R.sku, bom: R.bom, aktif: R.aktif ? 'N' : 'Y', l6m: R.l6m ? 'Y' : 'N', grp: R.grp, lines: R.lines, catatan: R.cat }, `${R.sku} ${R.aktif ? 'dinonaktifkan' : 'diaktifkan'}.`); } catch (err) { toast('Gagal: ' + err.message); } }); return; }
       const R = L[Number(b.dataset.rmsdel)];
       needEdit(() => openDialog({ title: `Hapus Pengganti RM ${R.sku}?`, ok: 'Hapus', body: '<p class="dlg-lead">Baris SKU ini dihapus dari tab PENGGANTI_RM. Perhitungan kembali memakai BoM apa adanya. PR yang sudah dibuat tidak berubah.</p>',
         onSubmit: async () => { const res = await mrpApi('delRmSub', { sku: R.sku }); setRmSubs(res.rmSubs || []); renderRmSubs(); toast(`Pengganti RM ${R.sku} dihapus.`); return ''; } }));
@@ -8910,7 +8917,7 @@
       const st = (R) => { const x = B.rm.st.get(R); return !x.habis.length || x.sw !== null || (x.ltM && b >= x.ltM) || extraNew.has(x); };
       const d = new Map();
       skus.forEach((sku) => {
-        const a = avg(sku); if (!(a > 0)) return;
+        const a = rmNoL6m(sku) ? 0 : avg(sku); if (!(a > 0)) return;
         const r = needOf(sku, 1000, undefined, (c, bb) => { const R = rmRuleOf(c, bb); return R && st(R) ? R : null; }); if (!r) return;
         const pcs = normU(r.bom.uom) === 'kg' ? 0 : r.bom.batch; if (!pcs) return;
         pool.forEach((v, L) => { const q = r.leaves.get(L); if (q) d.set(L, (d.get(L) || 0) + (a * q) / pcs); });
@@ -8949,14 +8956,15 @@
     }
     const pcPlanMs = new Set(B.cols.map((c) => (c.kind === 'w' ? B.cur : c.bulan)));
     const m1 = (() => { for (let i = 0; i < 240; i++) { const b = addMonth(m0, i); if (!pcPlanMs.has(b)) return b; } return m0; })();
-    const RX = new WeakMap(), rowNeed = (r, b) => { const x = RX.get(r); return r.rm ? x.avg * (rmPerMonth(r.sku, b).get(kode) || 0) : x.needM; };
+    const RX = new WeakMap(), rowNeed = (r, b) => { const x = RX.get(r); if (r.noL6m) return 0; return r.rm ? x.avg * (rmPerMonth(r.sku, b).get(kode) || 0) : x.needM; };
     const rows = users.map((u) => {
       const so = avgMs.map((b) => Math.round(SO.get(u.sku + '|' + b) || 0));
       const avgPcs = so.reduce((t, x) => t + x, 0) / 6;
       const kgPcs = u.kgPcs0 || (u.perPcs && u.perTon ? u.perPcs / (u.perTon / 1000) : 0);   // kg produk per pcs
       const rm = rmA.has(u.sku) && u.mat === kode;
       const perPcs = rm ? rmPerMonth(u.sku, m1).get(kode) || 0 : u.perPcs, perKg = rm ? (kgPcs ? perPcs / kgPcs : 0) : u.perTon / 1000, needM = avgPcs * perPcs;
-      const row = { sku: u.sku, name: u.name, bom: u.bom, kit: !!u.kit, old: u.mat !== kode ? u.mat : undefined, perKg: Math.round(perKg * 1e6) / 1e6, perPcs, so, avgPcs: Math.round(avgPcs), avgKg: kgPcs ? R3(avgPcs * kgPcs) : null, kgPcs, needM: R3(needM), rm: rm ? rmA.get(u.sku).rules : undefined };
+      const noL6m = rmNoL6m(u.sku) || undefined;
+      const row = { sku: u.sku, name: u.name, bom: u.bom, kit: !!u.kit, old: u.mat !== kode ? u.mat : undefined, perKg: Math.round(perKg * 1e6) / 1e6, perPcs, so, avgPcs: Math.round(avgPcs), avgKg: kgPcs ? R3(avgPcs * kgPcs) : null, kgPcs, needM: noL6m ? 0 : R3(needM), rm: rm ? rmA.get(u.sku).rules : undefined, noL6m };
       RX.set(row, { needM: avgPcs * u.perPcs, avg: avgPcs }); return row;
     }).sort((a, b) => b.needM - a.needM || a.sku.localeCompare(b.sku));
     const use = R3(rows.reduce((t, x) => t + rowNeed(x, m1), 0));
@@ -9138,7 +9146,7 @@
     const n = (v) => prNumTxt(v) || 0, ms = d.months;
     return `<p class="dlg-lead"><b>${esc(d.kode)}</b> ${esc(d.nama)} · lead time ${d.lt} bln · mulai ${fmtDate(d.start)} · horizon ${d.hz} bln (${monShort(ms[0])} ${ms[0].slice(2, 4)} – ${monShort(ms[ms.length - 1])} ${ms[ms.length - 1].slice(2, 4)}) · rata-rata SO ${monShort(d.avgMs[0])}–${monShort(d.avgMs[5])}</p>
       <div class="table-wrap"><table class="po-table lt-t"><thead><tr><th>Kode FG</th><th>Nama FG</th><th class="num">Keb. / 1 kg produksi</th><th class="num">Avg L6M (pcs)</th><th class="num">Avg L6M (kg)</th><th class="num">Produksi ${d.nSo ?? d.hz} bln tanpa plan (kg)</th><th class="num">Kebutuhan ${d.nSo ?? d.hz} bln</th></tr></thead><tbody>
-      ${d.rows.map((r) => `<tr><td class="mono">${esc(r.sku)}</td><td>${esc(r.name)}${r.kit ? '<small class="muted">KIT / Banded</small>' : ''}${r.old ? `<small class="lp-old">BoM lama (${esc(r.old)})</small>` : ''}</td><td class="num">${r.kit ? `<small class="muted">${String(Math.round(r.perPcs * 1e4) / 1e4).replace('.', ',')} / pcs</small>` : r.perKg.toFixed(4).replace('.', ',')}</td><td class="num">${r.avgPcs ? n(r.avgPcs) : '–'}</td><td class="num">${r.avgKg ? n(r.avgKg) : '–'}</td><td class="num">${r.prodKg ? n(r.prodKg) : '–'}</td><td class="num"><b>${r.need ? n(r.need) : '–'}</b></td></tr>`).join('') || '<tr class="empty"><td colspan="7">Tidak ada SKU aktif yang BoM-nya memakai material ini.</td></tr>'}
+      ${d.rows.map((r) => `<tr><td class="mono">${esc(r.sku)}</td><td>${esc(r.name)}${r.kit ? '<small class="muted">KIT / Banded</small>' : ''}${r.old ? `<small class="lp-old">BoM lama (${esc(r.old)})</small>` : ''}${r.rm ? '<small class="lp-old">Pengganti RM</small>' : ''}${r.noL6m ? '<small class="pl-warn-t">tidak ikut L6M</small>' : ''}</td><td class="num">${r.kit ? `<small class="muted">${String(Math.round(r.perPcs * 1e4) / 1e4).replace('.', ',')} / pcs</small>` : r.perKg.toFixed(4).replace('.', ',')}</td><td class="num">${r.avgPcs ? n(r.avgPcs) : '–'}</td><td class="num">${r.avgKg ? n(r.avgKg) : '–'}</td><td class="num">${r.prodKg ? n(r.prodKg) : '–'}</td><td class="num"><b>${r.need ? n(r.need) : '–'}</b></td></tr>`).join('') || '<tr class="empty"><td colspan="7">Tidak ada SKU aktif yang BoM-nya memakai material ini.</td></tr>'}
       ${(d.planMs || []).map((x) => `<tr><td colspan="6">Plan ${esc(monLabel(x.b))} (MO Plotting Harian + sisa Plan${x.b === (d.planMs[0] || {}).b ? ', sejak tanggal stok' : ''})</td><td class="num"><b>${n(x.q)}</b></td></tr>`).join('')}
       <tr class="lt-tot"><td colspan="6">Total pemakaian ${d.hz} bulan${d.planMs && d.planMs.length ? ` (${d.planMs.length} bln Plan + ${d.nSo} bln rata-rata SO)` : ''}</td><td class="num"><b>${n(d.total)} ${esc(d.uom)}</b></td></tr></tbody></table></div>
       <div class="lt-sum"><dl>
@@ -9164,7 +9172,7 @@
       const R = d.rows.filter((r) => r.avgPcs > 0);
       return `<p class="dlg-lead"><b>${esc(d.kode)}</b> ${esc(d.nama)}. Pemakaian per bulan = Σ (rata-rata SO ${monShort(d.avgMs[0])}–${monShort(d.avgMs[5])} per SKU × material per pcs). SO dari CSL Personal Care + Beauty, qty SO dikurangi batal, bulan menurut tanggal SO.</p>
         <div class="table-wrap"><table class="po-table lt-t"><thead><tr><th>SKU</th><th>Nama</th>${d.avgMs.map((b) => `<th class="num">SO ${monShort(b)}</th>`).join('')}<th class="num">Avg (pcs)</th><th class="num">Material / pcs</th><th class="num">Pemakaian / bln</th></tr></thead><tbody>
-        ${R.map((r) => `<tr><td class="mono">${esc(r.sku)}</td><td>${esc(r.name)}${r.kit ? '<small class="muted">KIT / Banded</small>' : ''}${r.old ? `<small class="lp-old">BoM lama (${esc(r.old)})</small>` : ''}</td>${r.so.map((v) => `<td class="num">${v ? n(v) : '–'}</td>`).join('')}<td class="num">${n(r.avgPcs)}</td><td class="num">${String(Math.round(r.perPcs * 1e7) / 1e7).replace('.', ',')}</td><td class="num"><b>${n(r.needM)}</b></td></tr>`).join('') || `<tr class="empty"><td colspan="${d.avgMs.length + 5}">Tidak ada SO untuk SKU pemakai material ini.</td></tr>`}
+        ${R.map((r) => `<tr><td class="mono">${esc(r.sku)}</td><td>${esc(r.name)}${r.kit ? '<small class="muted">KIT / Banded</small>' : ''}${r.old ? `<small class="lp-old">BoM lama (${esc(r.old)})</small>` : ''}${r.rm ? '<small class="lp-old">Pengganti RM</small>' : ''}${r.noL6m ? '<small class="pl-warn-t">tidak ikut L6M</small>' : ''}</td>${r.so.map((v) => `<td class="num">${v ? n(v) : '–'}</td>`).join('')}<td class="num">${n(r.avgPcs)}</td><td class="num">${String(Math.round(r.perPcs * 1e7) / 1e7).replace('.', ',')}</td><td class="num"><b>${n(r.needM)}</b></td></tr>`).join('') || `<tr class="empty"><td colspan="${d.avgMs.length + 5}">Tidak ada SO untuk SKU pemakai material ini.</td></tr>`}
         <tr class="lt-tot"><td colspan="${d.avgMs.length + 4}">Total pemakaian per bulan</td><td class="num"><b>${n(d.use)} ${esc(d.uom)}</b></td></tr></tbody></table></div>
         ${d.rows.length > R.length ? `<p class="hint">SKU pemakai tanpa SO di periode ini: ${esc(d.rows.filter((r) => !(r.avgPcs > 0)).map((r) => r.sku).join(', '))}.</p>` : ''}`;
     }
@@ -9272,12 +9280,13 @@
   // Kebutuhan material dari rata-rata SO (bulan ms) dan forecast (bulan fm), sudah termasuk pengalihan material pengganti. Dipakai Control Material & Formulir PR.
   const ctlNeedsMemo = new Map();
   function ctlNeeds(ms, fm) {
-    const key = [ms.join(','), fm, P.stockRev || 0, CTL.so ? CTL.so.size : 0, CTL.fct ? CTL.fct.size : 0, (P.gabung || []).length, JSON.stringify(P.subs || [])].join('|');
+    const key = [ms.join(','), fm, P.stockRev || 0, CTL.so ? CTL.so.size : 0, CTL.fct ? CTL.fct.size : 0, (P.gabung || []).length, JSON.stringify(P.subs || []), rmRev].join('|');
     if (ctlNeedsMemo.has(key)) return ctlNeedsMemo.get(key);
     // rata-rata SO per SKU (kode lama digabung ke kode baru)
     const soBy = new Map(), fcBy = new Map();
     (CTL.so || new Map()).forEach((q, k) => { const i = k.lastIndexOf('|'), sku = ctlMerge(k.slice(0, i)), b = k.slice(i + 1); if (ms.includes(b)) soBy.set(sku, (soBy.get(sku) || 0) + q / ms.length); });
     (CTL.fct || new Map()).forEach((q, k) => { const i = k.lastIndexOf('|'), sku = k.slice(0, i), b = k.slice(i + 1); if (b === fm) fcBy.set(sku, (fcBy.get(sku) || 0) + q); });
+    soBy.forEach((v, k) => { if (rmNoL6m(k)) soBy.delete(k); }); fcBy.forEach((v, k) => { if (rmNoL6m(k)) fcBy.delete(k); });
     const needS = ctlNeed(soBy), needF = ctlNeed(fcBy);
     // material pengganti: kebutuhan SKU yang berganti pindah ke material baru; sisa stok lama (Habiskan dulu) ikut ke material baru bila lama tidak dipakai SKU lain
     const SE = subEntries(), moveSub = (N) => {
