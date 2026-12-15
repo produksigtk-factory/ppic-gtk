@@ -2678,3 +2678,7 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .rms-skut { margin: 4px 0 6px; } .rms-skut td, .rms-skut th { padding: 4px 8px; }
 .rms-grp { display: block; color: #1f6f4a; font-size: 11px; }
 .rms-skus .rms-skut { width: 100%; }
+
+.ph-rmf { display: inline-block; margin-left: 4px; font-size: 10px; padding: 0 5px; border-radius: 8px; background: #eef1f5; color: #45536a; }
+.ph-rmf.is-new { background: #e3f2e6; color: #1f6f4a; }
+.ph-rmhab { display: inline-block; margin-left: 4px; font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: #fdecea; color: #8a1c12; }

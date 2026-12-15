@@ -6145,6 +6145,15 @@
     if (!phEkMap || Date.now() - phEkAt > 300) { phEkMap = new Map(); kfRows().forEach((x) => { if (x.moEk) { const L = phEkMap.get(x.moEk) || []; L.push(x); phEkMap.set(x.moEk, L); } }); phEkAt = Date.now(); }
     return phEkMap;
   }
+  // Pengganti RM pada MO: formula lama / baru + RM yang dipakai (hanya RM di List Adjustment)
+  function phRmInfo(r) {
+    if (!rmOn() || kfIsEk(r.code)) return null;
+    const b = activeBom(r.code, r.bom || undefined), R = rmRuleOf(r.code, b); if (!R) return null;
+    const past = !!(r.tgl && r.tgl <= todayStr()), ctx = { mo: r.no, date: r.tgl || '', past }, neu = rmIsNew(R, ctx);
+    const kg = Number(r.kg !== '' ? r.kg : r.qty) || 0, n = kg ? needOf(r.code, kg, r.bom || undefined, rmSel(ctx)) : null;
+    const use = n ? R.lines.map((x) => x.c).filter((c) => (n.leaves.get(c) || 0) > 1e-9).map((c) => `${(MRP.master.get(c) || {}).name || c} ${fmtQ(Math.round(n.leaves.get(c) * 1000) / 1000)}`) : [];
+    return { R, neu, past, use };
+  }
   function phChip(r, edit, extra) { const dirty = P.kfDraft.has(r.no) ? ' is-dirty' : '', ek = kfIsEk(r.code);
       let ekTxt = '', ekTip = '';
       if (ek) {
@@ -6156,7 +6165,8 @@
         ekTxt = r.moEk ? `<span class="ph-ekf">ekstrak ${esc(r.moEk)}</span>` : '<span class="ph-ekf is-none">ekstrak belum dipilih</span>';
         ekTip = r.moEk ? ` · pakai batch ekstrak ${r.moEk} (${fmtKg(r.ekKg) || 0} kg)` : ' · batch ekstrak belum dipilih';
       }
-      const ob = moOldBom(r), obTxt = ob.length ? `<span class="ph-oldbom">BoM lama: ${ob.map((x) => esc(x.lama)).join(', ')}</span>` : '', obTip = ob.length ? ` · BoM MO masih memakai ${ob.map((x) => `${x.lama} (pengganti ${x.baru})`).join(', ')} — dihitung sesuai BoM MO` : '';
+      const ob = moOldBom(r), rmI = phRmInfo(r), obTxt = (ob.length ? `<span class="ph-oldbom">BoM lama: ${ob.map((x) => esc(x.lama)).join(', ')}</span>` : '') + (rmI && !rmI.past ? `<span class="ph-rmf${rmI.neu ? ' is-new' : ''}">${rmI.neu ? 'formula baru' : 'formula lama'}</span>` : ''),
+        obTip = (ob.length ? ` · BoM MO masih memakai ${ob.map((x) => `${x.lama} (pengganti ${x.baru})`).join(', ')} — dihitung sesuai BoM MO` : '') + (rmI && !rmI.past ? ` · Pengganti RM: ${rmI.neu ? 'formula baru' : 'formula lama'} (${rmI.use.join(', ')})` : '');
       return `<button type="button" class="ph-chip${dirty}${ek ? ' is-ek' : ''}${extra || ''}" data-no="${esc(r.no)}"${edit ? ' draggable="true"' : ''} title="${esc(r.no + ' · ' + r.code + ' ' + r.name + ekTip + obTip)}${edit ? ' · seret ke hari lain atau klik untuk ubah tanggal' : ''}"><b>${esc(r.no)}</b>${isMan(r.no) ? '<i class="kf-mant">M</i>' : ''} <small>${planUnit(r.code) === 'pcs' ? fmtQ(r.qty) + ' pcs' : (r.kg !== '' ? fmtKg(r.kg) : fmtQ(r.qty)) + ' kg'}</small><span class="ph-cc">${esc(r.code)} ${esc(r.name)}</span>${ekTxt}${obTxt}</button>`;
   }
   // Kolom Belum diplot: semua MO tanpa tanggal (semua week, tanpa week, termasuk ekstrak), dikelompokkan per week; punya kotak cari sendiri
@@ -6231,8 +6241,10 @@
   // Label Pengganti RM: material ini dikurangi / ditambah di formula adjustment SKU tertentu
   const phRmTag = (c) => {
     const L = (P.rmSubs || []).filter((R) => R.aktif && R.lines.some((x) => x.c === c)); if (!L.length) return '';
+    const hb = stkBase().rm, h = hb && hb.hab ? hb.hab.get(c) : null;
+    const habTxt = h ? `<span class="ph-rmhab" title="Stok ${esc(c)} tidak cukup lagi untuk MO ${esc(h.ref || 'plan')} (sisa ${prNumTxt(h.left) || 0}); mulai di sini ${esc(h.sku)} memakai formula adjustment">habis ${esc(dayLbl(h.date))} → ${esc(h.sku)} formula baru mulai ${h.ref ? 'MO ' + esc(h.ref) : 'plan'}</span>` : '';
     return L.map((R) => { const x = R.lines.find((y) => y.c === c), up = R.lines.filter((y) => y.n > y.o + 1e-12 && y.c !== c).map((y) => y.c), dn = R.lines.filter((y) => y.n < y.o - 1e-12 && y.c !== c).map((y) => y.c);
-      return `<span class="ph-subtag" title="Pengganti RM ${esc(R.sku)}: takaran ${prNumTxt(x.o) || 0} → ${prNumTxt(x.n) || 0} per 1.000 kg${x.m === 'H' && x.n < x.o ? ' (habiskan dulu)' : ''}. MO terjadwal & plan dihitung dengan formula adjustment.">RM ${esc(R.sku)}: ${x.n < x.o - 1e-12 ? (x.n > 0 ? 'turun' : 'diganti') + (up.length ? ' → ' + esc(up.join(', ')) : '') : 'naik' + (dn.length ? ' (ganti ' + esc(dn.join(', ')) + ')' : '')}</span>`; }).join('');
+      return `<span class="ph-subtag" title="Pengganti RM ${esc(R.sku)}: takaran ${prNumTxt(x.o) || 0} → ${prNumTxt(x.n) || 0} per 1.000 kg${x.m === 'H' && x.n < x.o ? ' (habiskan dulu)' : ''}. MO terjadwal & plan dihitung dengan formula adjustment.">RM ${esc(R.sku)}: ${x.n < x.o - 1e-12 ? (x.n > 0 ? 'turun' : 'diganti') + (up.length ? ' → ' + esc(up.join(', ')) : '') : 'naik' + (dn.length ? ' (ganti ' + esc(dn.join(', ')) + ')' : '')}</span>`; }).join('') + habTxt;
   };
   const phSubTag0 = (c) => (P.subs || []).filter((y) => y.aktif && y.lama === c).map((x) => `<span class="ph-subtag" title="Material Pengganti: di perhitungan PR, kebutuhan ${x.skus.length ? 'SKU ' + esc(x.skus.join(', ')) : 'semua SKU'} dibeli sebagai ${esc(x.baru)}. Angka di Plotting Harian tetap mengikuti BoM.">diganti → ${esc(x.baru)}${x.skus.length ? ' (SKU tertentu)' : ''}</span>`).join('');
   const phSubTag = (c) => phSubTag0(c) + phRmTag(c);
@@ -6494,7 +6506,7 @@
     const ekDel = !kfIsEk(r.code) && r.moEk && !kfRows().some((x) => x.no !== no && x.moEk === r.moEk) ? r.moEk : '';
     openDialog({
       title: `Tanggal produksi ${no}`, ok: 'Terapkan',
-      body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)} · ${fmtQ(r.qty)} ${esc(r.uom)}. Plotting Week ikut tanggal yang dipilih.</p>
+      body: `<p class="dlg-lead"><b>${esc(r.code)}</b> ${esc(r.name)} · ${fmtQ(r.qty)} ${esc(r.uom)}. Plotting Week ikut tanggal yang dipilih.</p>${(() => { const x = phRmInfo(r); return x && !x.past ? `<p class="rms-note">Pengganti RM: <b>${x.neu ? 'formula baru' : 'formula lama'}</b> — ${esc(x.use.join(' · ') || '–')}${x.neu ? '' : '. Stok material "Habiskan dulu" masih cukup untuk MO ini.'}</p>` : ''; })()}
         <label class="field"><span>Tanggal produksi</span><input type="date" name="tgl" value="${esc(r.tgl || '')}"></label>
         <p class="hint">Kosongkan untuk mengembalikan ke "Belum diplot" (week tetap).</p>
         <p class="ph-delrow"><button type="button" class="btn btn-ghost btn-sm danger" id="phDelBtn">Hapus MO ini</button><small class="muted">${ekDel ? `MO ekstrak ${esc(ekDel)} ikut dihapus. ` : ''}Masuk kolom Hapus dulu; terhapus dari Sheet saat Simpan perubahan.</small></p>`,
@@ -8913,7 +8925,7 @@
     const m0 = B.today.slice(0, 7), avgMs = [6, 5, 4, 3, 2, 1].map((k) => addMonth(m0, -k));
     const avg = (sku) => avgMs.reduce((t, b) => t + (SO.get(sku + '|' + b) || 0), 0) / 6;
     const lastM = B.cols[B.n - 1].kind === 'w' ? B.cur : B.cols[B.n - 1].bulan;
-    const pool = new Map(); B.rm.pools.forEach((p, L) => pool.set(L, p.avail[B.n - 1]));
+    const pool = new Map(); B.rm.pools.forEach((p, L) => pool.set(L, p.end));
     const skus = new Set(); pool.forEach((v, L) => matUsers(L).forEach((u) => skus.add(u.sku))); rmAffected().forEach((v, k) => skus.add(k));
     const drain = (b, extraNew) => {
       const st = (R) => { const x = B.rm.st.get(R); return !x.habis.length || x.sw !== null || (x.ltM && b >= x.ltM) || extraNew.has(x); };
@@ -10249,30 +10261,43 @@
         return [...out];
       };
       evs.forEach((ev) => { ev.inv = involved(ev); });
-      evs.filter((ev) => !ev.inv.length).forEach((ev) => applyNeed(ev.code, ev.qty, ev.bomId, ev.at, ev.ref, null));
+      /* Skema B (siapa duluan dia dapat): stok material "Habiskan dulu" dipakai urut tanggal tanpa disisihkan untuk SKU lain.
+         Urutan: tanggal → PO datang → ADD/FOH/RS → MO menurut urutan kolom Plotting Harian → plan (di akhir week / bulan). */
+      const ordMap = new Map(); kfRows().forEach((r, k) => ordMap.set(r.no, k));
       const T = new Set(); rmx.st.forEach((x) => x.habis.forEach((h) => T.add(h.c)));
+      const bal = new Map(), stream = [];
       T.forEach((L) => {
-        const { st, extra } = startOf(L), sup = poSupOf(L), o = M.get(L), avail = new Array(n).fill(0);
-        let cum = st; for (let i = 0; i < n; i++) { cum += sup[i] - (o ? o.w[i] : 0) - extra[i]; avail[i] = cum; }
-        rmx.pools.set(L, { start: R3s(st), sup, extra, avail, used: 0 });
+        const so = startOf(L); bal.set(L, so.st); rmx.pools.set(L, { start: R3s(so.st), end: 0 });
+        poRowsOf(L).forEach((r) => { let left = r.sisa; (r.sched || []).filter((sc) => sc.status !== 'Done' && sc.date).sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((sc) => { const q = Math.min(left, Math.max(0, (Number(sc.qty) || 0) - (Number(sc.rec) || 0))); if (!(q > 0)) return; left -= q; if (sc.date >= tm && sc.date <= end) stream.push({ t: 0, L, q, sd: sc.date }); }); });
+        so.extra.forEach((q, k) => { if (q) stream.push({ t: 1, L, q: -q, sd: cols[k].d }); });
       });
-      const minFrom = (a, i) => { let m = Infinity; for (let j = i; j < a.length; j++) if (a[j] < m) m = a[j]; return m; };
-      evs.filter((ev) => ev.inv.length).sort((a, b) => a.at - b.at || a.plan - b.plan || String(a.date).localeCompare(String(b.date)) || String(a.ref).localeCompare(String(b.ref))).forEach((ev) => {
-        const dec = new Map();
-        ev.inv.forEach((R) => { const x = rmx.st.get(R); if (!x.habis.length || x.sw !== null) dec.set(R, true); });
-        const sel = (c, b) => { const R = rmRuleOf(c, b); return R && dec.get(R) ? R : null; };
-        ev.inv.forEach((R) => {
-          if (dec.has(R)) return;
-          const x = rmx.st.get(R), old = needOf(ev.code, ev.qty, ev.bomId, sel);
-          const ok = x.habis.every((h) => { const q = (old && old.leaves.get(h.c)) || 0; if (!(q > 1e-12)) return true; const p = rmx.pools.get(h.c); return q <= minFrom(p.avail, ev.at) + 1e-9; });
-          if (ok) dec.set(R, false);
-          else { dec.set(R, true); x.sw = ev.at; x.swDate = ev.date; x.swRef = ev.ref; x.swSku = ev.code; }
-        });
+      evs.forEach((ev) => stream.push({ t: ev.plan ? 3 : 2, ev, sd: ev.plan ? cols[ev.at].de : (ev.date || cols[ev.at].d), so: ordMap.has(ev.ref) ? ordMap.get(ev.ref) : 1e8 }));
+      stream.sort((a, b) => (a.sd < b.sd ? -1 : a.sd > b.sd ? 1 : 0) || a.t - b.t || (a.so || 0) - (b.so || 0) || String(a.ev ? a.ev.code : '').localeCompare(String(b.ev ? b.ev.code : '')));
+      rmx.hab = new Map();
+      stream.forEach((x) => {
+        if (x.t < 2) { bal.set(x.L, bal.get(x.L) + x.q); return; }
+        const ev = x.ev, dec = new Map();
+        if (ev.inv.length) {
+          ev.inv.forEach((R) => { const y = rmx.st.get(R); if (!y.habis.length || y.sw !== null) dec.set(R, true); });
+          const sel0 = (c, b) => { const R = rmRuleOf(c, b); return R && dec.get(R) ? R : null; };
+          ev.inv.forEach((R) => {
+            if (dec.has(R)) return;
+            const y = rmx.st.get(R), old = needOf(ev.code, ev.qty, ev.bomId, sel0);
+            const fail = y.habis.filter((h) => { const q = (old && old.leaves.get(h.c)) || 0; return q > 1e-12 && q > bal.get(h.c) + 1e-9; });
+            if (!fail.length) dec.set(R, false);
+            else {
+              dec.set(R, true); y.sw = ev.at; y.swDate = x.sd; y.swRef = ev.ref; y.swSku = ev.code; y.swBy = fail.map((h) => h.c);
+              fail.forEach((h) => { if (!rmx.hab.has(h.c)) rmx.hab.set(h.c, { date: x.sd, ref: ev.ref, sku: ev.code, left: R3s(bal.get(h.c)) }); });
+            }
+          });
+        }
+        const sel = ev.inv.length ? (c, b) => { const R = rmRuleOf(c, b); return R && dec.get(R) ? R : null; } : null;
         const tag = ev.inv.filter((R) => dec.get(R)).map((R) => R.sku);
         const r = applyNeed(ev.code, ev.qty, ev.bomId, ev.at, ev.ref, sel, tag.length ? tag : null);
-        if (r) r.leaves.forEach((q, c) => { const p = rmx.pools.get(c); if (!p) return; for (let j = ev.at; j < n; j++) p.avail[j] -= q; p.used += q; });
-        ev.inv.forEach((R) => { const x = rmx.st.get(R); if (ev.ref) x.moNew.set(ev.ref, !!dec.get(R)); x.evs.push({ ref: ev.ref, sku: ev.code, at: ev.at, date: ev.date, qty: ev.qty, neu: !!dec.get(R) }); });
+        if (r) r.leaves.forEach((q, c) => { if (bal.has(c)) bal.set(c, bal.get(c) - q); });
+        ev.inv.forEach((R) => { const y = rmx.st.get(R); if (ev.ref) y.moNew.set(ev.ref, !!dec.get(R)); y.evs.push({ ref: ev.ref, sku: ev.code, at: ev.at, date: x.sd, qty: ev.qty, neu: !!dec.get(R) }); });
       });
+      bal.forEach((v, L) => { rmx.pools.get(L).end = R3s(v); });
     }
     // Material pengganti: alihkan kebutuhan plan SKU yang berganti dari material lama ke baru (lihat subAllocate)
     const SE = subEntries();
