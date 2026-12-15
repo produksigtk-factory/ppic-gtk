@@ -2667,3 +2667,10 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .rms-ed tr.is-chg td { background: #fff8e6; }
 .rms-ed .rms-up { color: #1f6f4a; }
 .rms-h4 { margin: 12px 0 2px; font-size: 13px; }
+
+.rms-skuin { display: flex; gap: 6px; } .rms-skuin input { flex: 1; }
+.rms-skus { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; align-items: center; }
+.rms-chip { background: #eef5f0; border: 1px solid #cfe3d6; border-radius: 14px; padding: 3px 10px; font-size: 12px; }
+.rms-err { font-size: 12px; }
+.rms-warn { background: #fdecea; color: #8a1c12; }
+.rms-ed tr.is-dif td:first-child { box-shadow: inset 3px 0 0 #e0a100; }
