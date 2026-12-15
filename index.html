@@ -44,6 +44,7 @@
           <a class="menu-item sub" href="#/mrp/dipakai" data-route="mrp/dipakai">Material Dipakai di Mana</a>
           <a class="menu-item sub" href="#/mrp/pengganti" data-route="mrp/pengganti">Pengganti PM</a>
           <a class="menu-item sub" href="#/mrp/pengganti-rm" data-route="mrp/pengganti-rm">Pengganti RM</a>
+          <a class="menu-item sub" href="#/mrp/discontinued" data-route="mrp/discontinued">Material Discontinued</a>
           <a class="menu-item sub" href="#/mrp/cek" data-route="mrp/cek">Pemeriksaan Data<span class="menu-badge menu-badge-soft" id="mrpBadge" hidden></span></a>
         </div>
       </div>
@@ -1387,6 +1388,17 @@
         <div class="table-wrap"><table class="po-table sub-t"><thead><tr><th>Material lama</th><th>Material baru (dibeli)</th><th>Stok lama</th><th class="num">Stok terkini lama</th><th class="num">Stok terkini baru</th><th>SKU yang berganti</th><th title="SKU aktif di Parameter SKU + produk rakitan aktif di menu BoM Banded/2in1/KIT (baris Ya digunakan)">SKU yang BoM aktifnya pakai lama</th><th>Catatan</th><th>Status</th><th></th></tr></thead><tbody id="subRows"></tbody></table></div>
         <p class="hint">Hanya untuk <b>PM → PM</b> (tukar kode 1:1). Penggantian RM pakai menu <b>Pengganti RM</b>. Material lama tidak muncul di "Tambah PR dari stok kurang", dan bila diketik di Formulir PR muncul peringatan dengan tombol ganti. <b>Cara hitung (sama di Proyeksi Stok, Formulir PR, Kebutuhan Material):</b> yang dialihkan hanya kebutuhan dari <b>plan</b> (sisa plan tanpa MO, Plan bulan) SKU yang ada di daftar (kosong = semua SKU); MO selalu dihitung persis BoM-nya dan MO ber-BoM lama ditandai di Plotting Harian. SKU yang tidak berganti, MO, dan ADD/FOH/RS dapat stok lama lebih dulu. <b>Habiskan dulu:</b> sisa stok + PO lama dipakai SKU yang berganti menurut urutan week (yang diproduksi duluan memakai duluan), kekurangannya pindah ke material baru. <b>Tidak dipakai:</b> kebutuhan SKU yang berganti langsung ke material baru; PO material lama yang masih terbuka ditandai merah (perlu cancel?). Bila material lama sudah tidak ada di BoM aktif mana pun, stok lamanya (Habiskan dulu) dihitung sebagai stok material baru. Data tersimpan di tab MATERIAL_PENGGANTI (Google Sheet MRP).</p>
       </section>
+      <section id="view-mrp-disc" class="view" hidden>
+        <div class="toolbar">
+          <p class="muted sub-info" id="dscInfo"></p>
+          <div class="tb-actions"><button class="btn btn-sm" id="dscAdd" hidden>Tambah material</button></div>
+        </div>
+        <h3 class="rms-h">Daftar Material Discontinued</h3>
+        <div class="table-wrap"><table class="po-table rms-t"><thead><tr><th>Material</th><th class="num">Stok terkini</th><th>Perkiraan habis (MO + plan)</th><th>Status pemakaian</th><th>Catatan</th><th></th></tr></thead><tbody id="dscRows"></tbody></table></div>
+        <h3 class="rms-h">Kandidat Discontinued <small class="muted">(semua pemakainya di BoM aktif sudah diganti lewat Pengganti RM / PM — konfirmasi dulu)</small></h3>
+        <div class="table-wrap"><table class="po-table rms-t"><thead><tr><th>Material</th><th class="num">Stok terkini</th><th>Perkiraan habis (MO + plan)</th><th>SKU yang sudah diganti</th><th></th></tr></thead><tbody id="dscCand"></tbody></table></div>
+        <p class="hint">Material Discontinued <b>tidak bisa dibuka PR</b> (ditolak di Formulir PR; tidak bisa dicentang di Perlu Buka PO &amp; Material LT; saran qty "–"). Stok, PR dan PO yang sudah ada tetap dihitung sebagai pasokan; kebutuhan &amp; saldo tetap tampil. Kandidat = material yang masih ada di BoM aktif SKU aktif, tetapi di semua SKU itu sudah diganti (Pengganti RM takaran baru 0, atau pasangan Pengganti PM). Bila BoM aktif kembali memakai material di daftar, barisnya diberi tanda "dipakai lagi" — hapus dari daftar bila memang masih dibeli. Data tersimpan di tab MATERIAL_DISCONTINUED (Google Sheet MRP).</p>
+      </section>
       <section id="view-mrp-rmsub" class="view" hidden>
         <div class="toolbar">
           <p class="muted sub-info" id="rmsInfo"></p>
@@ -1478,7 +1490,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=780750eb"></script>
+<script src="app.js?v=a694822c"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

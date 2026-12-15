@@ -37,6 +37,7 @@ const MRP_CONFIG = {
   KURANG_SHEET: 'PENGURANGAN_MANUAL',
   SUBS_SHEET: 'MATERIAL_PENGGANTI',
   RMSUB_SHEET: 'PENGGANTI_RM',
+  DISC_SHEET: 'MATERIAL_DISCONTINUED',
   LT_SHEET: 'MATERIAL_LT',
   CALC_SHEET: 'PENGATURAN_HITUNG',
   GABUNG_SHEET: 'SO_GABUNG_KODE',
@@ -73,6 +74,8 @@ const MRP_HEAD = {
   KONFIRMASI_INCOMING: { head: ['NO PO', 'KODE', 'JADWAL KE', 'QTY', 'TGL JADWAL SAAT KONFIRMASI', 'CATATAN', 'DIUBAH', 'BULAN DATANG', 'WEEK DATANG', 'TANGGAL DATANG'], text: [1, 2, 3, 5, 6, 7, 8, 9, 10] },
   // Material pengganti (RM / PM): hanya untuk perhitungan PR. Kebutuhan, stok, dan OS PO LAMA + BARU digabung; PR diusulkan untuk BARU.
   // Pengganti RM per SKU: formula RM disesuaikan (List Adjustment). BARIS = JSON [{c: kode, o: takaran lama, n: takaran baru per 1.000 kg, m: 'H' habiskan dulu / 'F' ikut pergantian formula / 'L' langsung mulai hari ini}]
+  // Material discontinued: tidak bisa dibuka PR lagi (stok & PO yang ada tetap dihitung)
+  MATERIAL_DISCONTINUED: { head: ['KODE', 'CATATAN', 'DIUBAH'], text: [1, 2, 3] },
   PENGGANTI_RM: { head: ['SKU', 'BOM ACUAN', 'AKTIF', 'BARIS', 'CATATAN', 'DIUBAH', 'KELOMPOK', 'IKUT L6M'], text: [1, 2, 3, 4, 5, 6, 7, 8] },
   MATERIAL_PENGGANTI: { head: ['LAMA', 'BARU', 'PAKAI STOK LAMA', 'AKTIF', 'CATATAN', 'DIUBAH', 'SKU'], text: [1, 2, 3, 4, 5, 6, 7] },
   PC_CP_MO: { head: ['JENIS', 'NO MO', 'KODE SKU', 'KODE MATERIAL', 'NAMA MATERIAL', 'QTY', 'UoM', 'FILE', 'DIUBAH'], text: [1, 2, 3, 4, 5, 7, 8, 9] },
@@ -108,7 +111,7 @@ function doGet(e) {
       .map(r => [d_(r[0], tz, 'yyyy-MM-dd HH:mm'), s_(r[1]), s_(r[2])]).slice(-60).reverse();
 
     return json_({
-      ok: true, master, boms, details, weeks, skus, plan, planMon, stock, gantung, adj, inc, log, konf: readKonf_(ss, tz), cons: readCons_(ss, tz), incK: readIncK_(ss, tz), rakitan: readRakitan_(ss, tz), rakitanPakai: readPakai_(ss, tz), kurang: readKurang_(ss, tz), subs: readSubs_(ss, tz), rmSubs: readRmSubs_(ss, tz), calc: readCalc_(ss, tz), gabung: readGabung_(ss, tz), lt: readLt_(ss, tz),
+      ok: true, master, boms, details, weeks, skus, plan, planMon, stock, gantung, adj, inc, log, konf: readKonf_(ss, tz), cons: readCons_(ss, tz), incK: readIncK_(ss, tz), rakitan: readRakitan_(ss, tz), rakitanPakai: readPakai_(ss, tz), kurang: readKurang_(ss, tz), subs: readSubs_(ss, tz), rmSubs: readRmSubs_(ss, tz), disc: readDisc_(ss, tz), calc: readCalc_(ss, tz), gabung: readGabung_(ss, tz), lt: readLt_(ss, tz),
       databaseUrl: D.dbUrl, mrpUrl: ss.getUrl(), cached: !!D.cached,
       readAt: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'),
     });
@@ -210,6 +213,8 @@ function doPost(e) {
     else if (action === 'saveSubs') res = saveSubs_(ss, body.rows || [], now);
     else if (action === 'saveRmSub') res = saveRmSub_(ss, body.row || {}, now);
     else if (action === 'delRmSub') res = delRmSub_(ss, body.sku || '', now);
+    else if (action === 'saveDisc') res = saveDisc_(ss, body.row || {}, now);
+    else if (action === 'delDisc') res = delDisc_(ss, body.code || '', now);
     else if (action === 'saveLt') res = saveLt_(ss, body.rows || [], now);
     else if (action === 'setCalc') res = setCalc_(ss, body, now);
     else if (action === 'saveGabung') res = saveGabung_(ss, body.rows || [], now);
@@ -371,6 +376,29 @@ function delRmSub_(ss, sku, now) {
   const i = keys.indexOf(s_(sku));
   if (i >= 0) { sh.deleteRow(i + 2); log_(ss, now, 'Hapus Pengganti RM', s_(sku)); }
   return { rmSubs: readRmSubs_(ss, tz) };
+}
+
+/* ---------- Material discontinued (tab MATERIAL_DISCONTINUED) ---------- */
+function readDisc_(ss, tz) {
+  const sh = ss.getSheetByName(MRP_CONFIG.DISC_SHEET);
+  return rows_(sh, 3).map(r => [s_(r[0]), s_(r[1]), d_(r[2], tz, 'yyyy-MM-dd HH:mm')]);
+}
+function saveDisc_(ss, row, now) {
+  const sh = sheet_(ss, MRP_CONFIG.DISC_SHEET), tz = ss.getSpreadsheetTimeZone(), code = s_(row.code);
+  if (!code) throw new Error('Kode material kosong.');
+  const out = [code, s_(row.catatan), now];
+  const last = sh.getLastRow(), keys = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => s_(r[0])) : [];
+  const i = keys.indexOf(code);
+  if (i >= 0) sh.getRange(i + 2, 1, 1, 3).setValues([out]); else sh.getRange(last + 1, 1, 1, 3).setValues([out]);
+  log_(ss, now, 'Material discontinued', `${code}${out[1] ? ' · ' + out[1] : ''}`);
+  return { disc: readDisc_(ss, tz) };
+}
+function delDisc_(ss, code, now) {
+  const sh = sheet_(ss, MRP_CONFIG.DISC_SHEET), tz = ss.getSpreadsheetTimeZone();
+  const last = sh.getLastRow(), keys = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => s_(r[0])) : [];
+  const i = keys.indexOf(s_(code));
+  if (i >= 0) { sh.deleteRow(i + 2); log_(ss, now, 'Hapus material discontinued', s_(code)); }
+  return { disc: readDisc_(ss, tz) };
 }
 
 /* ---------- Material lead time panjang (tab MATERIAL_LT) ---------- */
