@@ -8447,61 +8447,81 @@
     const skuOpts = [...P.skus.values()].filter((k) => k.aktif && MRP.byProduct.has(k.code)).map((k) => `<option value="${esc(k.code)}">${esc(k.name)}</option>`).join('')
       + [...MRP.byProduct.keys()].filter((c) => !P.skus.has(c) && normU((MRP.master.get(c) || {}).kat).startsWith('ekstrak')).map((c) => `<option value="${esc(c)}">${esc((MRP.master.get(c) || {}).name || c)} (ekstrak)</option>`).join('');
     const matOpts = [...MRP.master.values()].filter((m) => rmpmOf(m.code) === 'RM' || MRP.byProduct.has(m.code)).map((m) => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
-    const D = { sku: R0 ? R0.sku : '', bom: R0 ? R0.bom : '', lines: R0 ? R0.lines.map((x) => Object.assign({}, x)) : [] };
-    const n = (v) => prNumTxt(v) || 0;
-    const paintEx = () => {
-      const b = D.bom ? bomById(D.sku, D.bom) : null, box = $('rmsEx'); if (!box) return;
-      if (!D.sku) { box.innerHTML = '<p class="muted">Pilih SKU dulu.</p>'; return; }
-      if (!b) { box.innerHTML = `<p class="pl-bad">SKU ${esc(D.sku)} tidak punya BoM.</p>`; return; }
-      const ex = rmExisting(b), oth = rmOtherBoms(D.sku, b);
-      box.innerHTML = `<p class="dlg-lead">BoM acuan: <b>${esc(refOf(b))}</b> (${esc(b.id)})${activeBom(D.sku) && activeBom(D.sku).id === b.id ? ' · BoM aktif' : ''}</p>
-        <table class="po-table pl-mini"><thead><tr><th>RM / ekstrak</th><th class="num">Takaran / 1.000 kg</th></tr></thead><tbody>${ex.map((x) => `<tr><td><b class="mono">${esc(x.c)}</b> ${esc(x.name)}${x.ek ? ' <small class="muted">ekstrak</small>' : ''}</td><td class="num">${n(x.q)}</td></tr>`).join('') || '<tr class="empty"><td colspan="2">Tidak ada RM.</td></tr>'}</tbody></table>
-        ${oth.length ? `<p class="rms-note">ℹ SKU ini punya BoM lain dengan RM berbeda: ${oth.map((y) => `<b>${esc(refOf(y.bom))}</b> (${esc(y.bom.id)}): ${y.diff.map((z) => `${esc(z.c)} ${n(z.x)} → ${n(z.y)}`).join(', ')}`).join('; ')}</p>` : ''}`;
+    // D.adj: kode → {n, m} untuk RM yang ada di BoM; D.add: RM tambahan [{c, n}]
+    const D = { sku: R0 ? R0.sku : '', bom: R0 ? R0.bom : '', adj: new Map(), add: [] };
+    const nf = (v) => prNumTxt(v) || 0, nmOf = (c) => ((MRP.master.get(c) || {}).name || '');
+    const loadR0 = () => {
+      if (!R0) return; const ex = new Map(rmExisting(bomById(R0.sku, R0.bom)).map((x) => [x.c, x.q]));
+      R0.lines.forEach((x) => { if (ex.has(x.c)) D.adj.set(x.c, { n: x.n, m: x.m }); else D.add.push({ c: x.c, n: x.n }); });
     };
-    const paintAdj = () => {
-      const b = D.bom ? bomById(D.sku, D.bom) : null, ex = new Map(rmExisting(b).map((x) => [x.c, x.q])), box = $('rmsAdj'); if (!box) return;
-      box.innerHTML = D.lines.map((x, j) => { const o = ex.get(x.c) || 0, down = x.n < o - 1e-12;
-        return `<tr data-j="${j}"><td><input data-k="c" value="${esc(x.c)}" list="rmsMat" autocomplete="off" placeholder="Kode RM / ekstrak"><small class="muted">${esc(((MRP.master.get(x.c) || {}).name) || '')}</small></td><td class="num">${ex.has(x.c) ? n(o) : '<span class="muted">baru</span>'}</td><td><input data-k="n" type="number" step="any" min="0" value="${x.n}"></td>
-          <td><select data-k="m"${down ? '' : ' disabled title="Hanya untuk material yang dikurangi / tidak dipakai lagi"'}><option value="H"${x.m === 'H' ? ' selected' : ''}>Habiskan dulu</option><option value="L"${x.m === 'L' ? ' selected' : ''}>Langsung (tidak dipakai)</option></select></td><td><button type="button" class="btn-link danger" data-rmdel="${j}">×</button></td></tr>`; }).join('') || '<tr class="empty"><td colspan="5">Belum ada baris. Isi hanya RM yang takarannya berubah.</td></tr>';
+    const stTxt = (o, x) => { if (!x) return '<span class="muted">tetap</span>'; if (x.n <= 1e-12) return '<b class="pl-bad">tidak dipakai</b>'; if (x.n < o - 1e-12) return '<b class="pl-warn-t">turun</b>'; if (x.n > o + 1e-12) return '<b class="rms-up">naik</b>'; return '<span class="muted">tetap</span>'; };
+    const paint = () => {
+      const box = $('rmsBox'); if (!box) return;
+      const b = D.sku ? (bomById(D.sku, D.bom) || activeBom(D.sku)) : null;
+      if (!D.sku) { box.innerHTML = '<p class="muted">Pilih SKU dulu, lalu daftar RM dari BoM aktifnya muncul di sini.</p>'; return; }
+      if (!b) { box.innerHTML = `<p class="pl-bad">SKU ${esc(D.sku)} tidak punya BoM.</p>`; return; }
+      D.bom = b.id;
+      const ex = rmExisting(b), oth = rmOtherBoms(D.sku, b);
+      box.innerHTML = `<p class="dlg-lead">BoM acuan: <b>${esc(refOf(b))}</b> (${esc(b.id)})${activeBom(D.sku) && activeBom(D.sku).id === b.id ? ' · BoM aktif' : ''}. Isi <b>takaran baru</b> hanya pada RM yang berubah; kosongkan bila tetap.</p>
+        ${oth.length ? `<p class="rms-note">ℹ SKU ini punya BoM lain dengan RM berbeda — ${oth.map((y) => `<b>${esc(refOf(y.bom))}</b> (${esc(y.bom.id)}): ${y.diff.map((z) => `${esc(z.c)} ${nf(z.x)} → ${nf(z.y)}`).join(', ')}`).join('; ')}</p>` : ''}
+        <table class="po-table rms-ed"><thead><tr><th>RM / ekstrak di BoM</th><th class="num">Takaran sekarang<small>per 1.000 kg</small></th><th>Takaran baru<small>per 1.000 kg</small></th><th>Perubahan</th><th>Stok lama</th></tr></thead><tbody>
+        ${ex.map((x) => { const a = D.adj.get(x.c), down = a && a.n < x.q - 1e-12;
+          return `<tr class="${a ? 'is-chg' : ''}" data-ex="${esc(x.c)}"><td><b class="mono">${esc(x.c)}</b> ${esc(x.name)}${x.ek ? ' <small class="muted">ekstrak</small>' : ''}</td><td class="num">${nf(x.q)}</td>
+            <td><input type="number" step="any" min="0" data-k="n" value="${a ? a.n : ''}" placeholder="tetap"></td><td>${stTxt(x.q, a)}</td>
+            <td>${down && !x.ek ? `<select data-k="m"><option value="H"${a.m === 'H' ? ' selected' : ''}>Habiskan dulu</option><option value="L"${a.m === 'L' ? ' selected' : ''}>Langsung</option></select>` : '<span class="muted">–</span>'}</td></tr>`; }).join('')}
+        </tbody></table>
+        <h4 class="rms-h4">RM tambahan <small class="muted">(belum ada di BoM)</small></h4>
+        <table class="po-table rms-ed"><thead><tr><th>Kode RM / ekstrak</th><th>Nama</th><th>Takaran baru<small>per 1.000 kg</small></th><th></th></tr></thead><tbody>
+        ${D.add.map((x, j) => `<tr data-ad="${j}"><td><input data-k="c" value="${esc(x.c)}" list="rmsMat" autocomplete="off" placeholder="ketik kode / nama"></td><td>${esc(nmOf(x.c)) || '<span class="muted">–</span>'}</td><td><input type="number" step="any" min="0" data-k="n" value="${x.n || ''}"></td><td><button type="button" class="btn-link danger" data-addel="${j}">Hapus</button></td></tr>`).join('') || '<tr class="empty"><td colspan="4">Belum ada RM tambahan.</td></tr>'}
+        </tbody></table>
+        <button type="button" class="btn btn-ghost btn-sm" id="rmsAddLine">+ Tambah RM baru</button>
+        <p class="hint"><b>Habiskan dulu</b>: formula lama dipakai selama stok RM ini masih cukup untuk satu MO utuh, sesudah itu pindah ke formula baru. <b>Langsung</b>: formula baru berlaku mulai hari ini. Takaran 0 = RM tidak dipakai lagi.</p>`;
     };
     openDialog({
       title: R0 ? `Ubah Pengganti RM ${R0.sku}` : 'Tambah SKU ke Pengganti RM', ok: 'Simpan', wide: 'x',
       body: `<div class="form-grid"><label class="field"><span>SKU (atau ekstrak) *</span><input name="sku" value="${esc(D.sku)}" list="rmsSku" autocomplete="off"${R0 ? ' readonly' : ''} required><small class="muted" id="rmsSkuNm">${esc(((P.skus.get(D.sku) || MRP.master.get(D.sku) || {}).name) || '')}</small></label>
         <label class="field"><span>Catatan</span><input name="cat" value="${esc(R0 ? R0.cat : '')}"></label></div><datalist id="rmsSku">${skuOpts}</datalist><datalist id="rmsMat">${matOpts}</datalist>
-        <div class="rms-grid"><div><h4>List Existing</h4><div id="rmsEx"></div></div>
-        <div><h4>List Adjustment</h4><table class="po-table pl-mini rms-adj"><thead><tr><th>RM / ekstrak</th><th class="num">Takaran lama</th><th>Takaran baru / 1.000 kg</th><th>Stok lama</th><th></th></tr></thead><tbody id="rmsAdj"></tbody></table>
-        <button type="button" class="btn btn-ghost btn-sm" id="rmsAddLine">+ Tambah baris</button>
-        <p class="hint">Isi hanya RM yang berubah. Takaran baru 0 = tidak dipakai lagi. Kode yang tidak ada di List Existing = RM tambahan. <b>Habiskan dulu</b>: formula lama dipakai selama stok material ini masih cukup untuk satu MO utuh; <b>Langsung</b>: formula adjustment mulai hari ini.</p></div></div>`,
+        <div id="rmsBox"></div>`,
       onSubmit: async (fd) => {
         const sku = String(fd.sku || '').trim(); if (!sku) throw new Error('SKU wajib diisi.');
         if (D.sku !== sku) setSku(sku);
         const b = bomById(sku, D.bom) || activeBom(sku); if (!b) throw new Error(`SKU ${sku} tidak punya BoM.`);
         if (!R0 && L.some((x) => x.sku === sku)) throw new Error(`${sku} sudah ada di Pengganti RM. Ubah baris itu saja.`);
-        const ex = new Map(rmExisting(b).map((x) => [x.c, x.q])), seen = new Set(), lines = [];
-        D.lines.forEach((x) => {
+        const ex = new Map(rmExisting(b).map((x) => [x.c, x.q])), lines = [];
+        D.adj.forEach((a, c) => { if (!ex.has(c)) return; const o = ex.get(c); if (!(a.n >= 0)) throw new Error(`Takaran baru ${c} tidak valid.`); if (Math.abs(a.n - o) < 1e-12) return; lines.push({ c, o, n: a.n, m: a.n < o ? a.m || 'H' : 'H' }); });
+        const seen = new Set(ex.keys());
+        D.add.forEach((x) => {
           const c = String(x.c || '').trim(); if (!c) return;
-          if (seen.has(c)) throw new Error(`${c} dobel di List Adjustment.`); seen.add(c);
+          if (seen.has(c)) throw new Error(`${c} sudah ada di BoM / dobel. Ubah takarannya di tabel atas.`); seen.add(c);
           if (!MRP.master.has(c) && !MRP.byProduct.has(c)) throw new Error(`Kode ${c} tidak ada di Daftar Material.`);
           if (rmpmOf(c) !== 'RM' && !MRP.byProduct.has(c)) throw new Error(`${c} bukan RM / ekstrak. PM pakai menu Pengganti PM.`);
-          const nn = Number(x.n); if (!(nn >= 0)) throw new Error(`Takaran baru ${c} tidak valid.`);
-          const o = ex.get(c) || 0; if (Math.abs(nn - o) < 1e-12) return;
-          lines.push({ c, o, n: nn, m: nn < o ? x.m : 'H' });
+          if (!(Number(x.n) > 0)) throw new Error(`Isi takaran baru untuk RM tambahan ${c}.`);
+          lines.push({ c, o: 0, n: Number(x.n), m: 'H' });
         });
-        if (!lines.length) throw new Error('List Adjustment kosong atau sama dengan BoM acuan.');
+        if (!lines.length) throw new Error('Belum ada perubahan takaran.');
         await saveRmSub({ sku, bom: b.id, aktif: R0 ? (R0.aktif ? 'Y' : 'N') : 'Y', lines, catatan: String(fd.cat || '').trim() }, `Pengganti RM ${sku} tersimpan.`);
         return '';
       },
     });
     const body = $('dlgBody');
-    const setSku = (v) => { D.sku = String(v || '').trim(); const a = activeBom(D.sku); if (!R0) D.bom = a ? a.id : ''; $('rmsSkuNm').textContent = ((P.skus.get(D.sku) || MRP.master.get(D.sku) || {}).name) || ''; paintEx(); paintAdj(); };
+    const setSku = (v) => { const nv = String(v || '').trim(); if (nv !== D.sku) { D.adj.clear(); D.add = []; } D.sku = nv; const a = activeBom(D.sku); if (!R0) D.bom = a ? a.id : ''; $('rmsSkuNm').textContent = ((P.skus.get(D.sku) || MRP.master.get(D.sku) || {}).name) || ''; paint(); };
     body.querySelector('[name=sku]').addEventListener('change', (e) => setSku(e.target.value));
-    $('rmsAddLine').addEventListener('click', () => { D.lines.push({ c: '', o: 0, n: 0, m: 'H' }); paintAdj(); });
-    $('rmsAdj').addEventListener('click', (e) => { const x = e.target.closest('[data-rmdel]'); if (!x) return; D.lines.splice(Number(x.dataset.rmdel), 1); paintAdj(); });
-    $('rmsAdj').addEventListener('change', (e) => { const tr = e.target.closest('tr[data-j]'); if (!tr) return; const x = D.lines[Number(tr.dataset.j)], k = e.target.dataset.k; if (k === 'c') x.c = e.target.value.trim(); else if (k === 'n') x.n = Number(e.target.value) || 0; else if (k === 'm') x.m = e.target.value; paintAdj(); });
-    paintEx(); paintAdj();
+    const box = $('rmsBox');
+    box.addEventListener('click', (e) => {
+      if (e.target.id === 'rmsAddLine') { D.add.push({ c: '', n: '' }); paint(); const ins = box.querySelectorAll('[data-ad] input[data-k=c]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+      const x = e.target.closest('[data-addel]'); if (x) { D.add.splice(Number(x.dataset.addel), 1); paint(); }
+    });
+    box.addEventListener('change', (e) => {
+      const k = e.target.dataset.k, trE = e.target.closest('tr[data-ex]'), trA = e.target.closest('tr[data-ad]');
+      if (trE) {
+        const c = trE.dataset.ex, a = D.adj.get(c) || { n: '', m: 'H' };
+        if (k === 'n') { const v = e.target.value.trim(); if (v === '') D.adj.delete(c); else { a.n = Number(v); D.adj.set(c, a); } }
+        else if (k === 'm') { a.m = e.target.value; D.adj.set(c, a); }
+        paint();
+      } else if (trA) { const x = D.add[Number(trA.dataset.ad)]; if (k === 'c') x.c = e.target.value.trim(); else if (k === 'n') x.n = e.target.value; paint(); }
+    });
+    loadR0(); paint();
   }
-  // Simulasi Pengganti RM di tab ini saja (tidak disimpan) — untuk uji perhitungan; null = kembali ke data tersimpan
-  window.PPIC_RMSIM = (rows) => { if (!rows) { if (P._rmSaved) setRmSubs(P._rmSaved); return 'kembali'; } if (!P._rmSaved) P._rmSaved = (P.rmSubs || []).map((R) => [R.sku, R.bom, R.aktif ? 'Y' : 'N', JSON.stringify(R.lines), R.cat, R.time]); setRmSubs(rows); return (P.rmSubs || []).length; };
   if ($('rmsAdd')) {
     $('rmsAdd').addEventListener('click', () => needEdit(() => rmDialog(-1)));
     $('rmsRows').addEventListener('click', (e) => {

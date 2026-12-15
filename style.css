@@ -2658,3 +2658,12 @@ table.lp-mini tr.lp-mini-s td { font-weight: 700; }
 .rms-adj td small { display: block; max-width: 180px; }
 .rms-t td small, .rms-sum td small { display: block; }
 @media (max-width: 800px) { .rms-grid { grid-template-columns: 1fr; } }
+
+.rms-ed { width: 100%; margin: 6px 0 10px; }
+.rms-ed th small { display: block; font-weight: 400; opacity: .75; }
+.rms-ed td { vertical-align: middle; }
+.rms-ed input[type=number] { width: 110px; }
+.rms-ed input[data-k=c] { width: 170px; }
+.rms-ed tr.is-chg td { background: #fff8e6; }
+.rms-ed .rms-up { color: #1f6f4a; }
+.rms-h4 { margin: 12px 0 2px; font-size: 13px; }
