@@ -3766,7 +3766,7 @@
       else if (l.kind === 'ek') { add(made, l.code, x); walk(activeBom(l.code), x, new Set([code, l.code]), 1); }
       else add(leaves, l.code, x);
     });
-    return { bom, leaves, made, fg };
+    return { bom, leaves, made, fg, rm: [], rmP: [] };
   }
 
   // ---------- Ukuran batch ----------
@@ -8400,11 +8400,11 @@
     P.skus.forEach((k) => {
       if (!k.aktif || !MRP.byProduct.has(k.code)) return;
       const r0 = needOf(k.code, 1000); if (!r0) return;
-      const rN = rmOn() ? needOf(k.code, 1000, undefined, rmSelNew) : null, after = rN && rN.rm.length ? rN : null;   // formula sesudah Pengganti RM (bila tersentuh)
+      const rN = rmOn() ? needOf(k.code, 1000, undefined, rmSelNew) : null, after = rN && (rN.rm || []).length ? rN : null;   // formula sesudah Pengganti RM (bila tersentuh)
       r0.leaves.forEach((q, m) => {
         if (!(q > 1e-12)) return;
         if (after && !((after.leaves.get(m) || 0) > 1e-12)) { add(m, k.code, 'RM'); return; }
-        if ((P.subs || []).some((x) => x.aktif && x.lama === m && (!x.skus.length || x.skus.includes(k.code)))) { add(m, k.code, 'PM'); return; }
+        if ((P.subs || []).some((x) => x.aktif && x.lama === m && (!(x.skus || []).length || x.skus.includes(k.code)))) { add(m, k.code, 'PM'); return; }
         add(m, k.code, '');
       });
     });
