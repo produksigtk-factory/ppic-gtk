@@ -10882,6 +10882,21 @@
   /* Data laporan material (dipakai untuk menyiapkan laporan Excel; hanya membaca, tidak mengubah apa pun).
    * window.PPIC_MATREPORT(['14210', ...]) → stok terkini (sudah potong MO s/d hari ini), kebutuhan sisa bulan berjalan per MO / sisa plan,
    * OS PO (telat & terjadwal), PR belum PO, saldo per week. Angka = mesin yang sama dengan Proyeksi Stok / Perlu Buka PO. */
+  // Hook baca-saja untuk laporan (nilai kebutuhan material): kebutuhan per SKU + data plan / MO
+  window.PPIC_NEED = async () => {
+    if (!(await mrpReady())) throw new Error('Data MRP belum siap');
+    stkBase();
+    const lv = (n) => (n ? Object.fromEntries([...n.leaves].map(([c, q]) => [c, q])) : null);
+    return {
+      need: (code, qty, bom, ctx) => { const n = needOf(code, qty, bom || undefined, rmSel(ctx || {})); return n ? { leaves: lv(n), fg: Object.fromEntries(n.fg), bom: n.bom.id || '', rm: n.rm.length, rmP: n.rmP.length } : null; },
+      konf: P.konf.map((r) => ({ no: r.no, code: r.code, qty: r.qty, uom: r.uom, kg: r.kg, bom: r.bom, bulan: r.bulan, week: r.week, tgl: r.tgl, ek: kfIsEk(r.code), unit: planUnit(r.code) })),
+      planMon: [...P.planMon.values()].map((o) => ({ bulan: o.bulan, code: o.code, qty: o.qty, unit: planUnit(o.code) })),
+      subs: (P.subs || []).map((x) => ({ ...x })),
+      master: Object.fromEntries([...MRP.master].map(([c, m]) => [c, { name: m.name, uom: m.uom, kat: m.kat }])),
+      skuName: (c) => ((P.skus.get(c) || {}).name || (MRP.master.get(c) || {}).name || ''),
+      today: todayStr(),
+    };
+  };
   window.PPIC_MATREPORT = async (codes) => {
     if (!(await mrpReady())) throw new Error('Data MRP belum siap');
     const B = stkBase(), KR = new Map(kfRows().map((r) => [r.no, r])), PRP = prpMap(), R3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
