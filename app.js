@@ -2032,14 +2032,14 @@
 
   // Peringatan di halaman Update Data PO: jadwal di file PO-DEL yang belum punya baris PO
   function renderDelWarn() {
-    const box = $('delWarn'), del = state.parsedDel;
-    if (!del) { box.hidden = true; box.innerHTML = ''; return; }
-    const det = state.parsedDet;
+    const box = $('delWarn'), del0 = state.parsedDel;
+    if (!del0) { box.hidden = true; box.innerHTML = ''; return; }
+    const U = upRows(), det = state.parsedDet ? { pos: U.detPOs, rows: U.det } : null;
     const lines = (state.raw.lines || []).filter((l) => !det || !det.pos.has(l[0]));
     const keys = new Set(lines.map((l) => l[0] + '|' + l[3]));
     const pos = new Set(lines.map((l) => l[0]));
     if (det) det.rows.forEach((l) => { keys.add(l[0] + '|' + l[3]); pos.add(l[0]); });
-    const list = orphanGroups(keys, pos, del.rows);
+    const list = orphanGroups(keys, pos, U.del);
     if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
     const nPo = new Set(list.map((x) => x.po)).size;
     box.hidden = false;
@@ -2643,7 +2643,21 @@
 
   /* ---------- Upload: PO yang pernah diedit manual ---------- */
   state.choices = new Map();
+  state.upMode = 'new';
+  const upNew = () => state.upMode === 'new';
+  // Data yang benar-benar dikirim sesuai mode: "Hanya PO baru" → hanya No PO yang belum ada di website
+  function upRows() {
+    const known = state.knownPOs, det = state.parsedDet, del = state.parsedDel, only = upNew();
+    const keepPo = (po) => !only || !known.has(po);
+    return {
+      det: det ? det.rows.filter((r) => keepPo(r[0])) : null,
+      del: del ? del.rows.filter((r) => keepPo(r[0])) : null,
+      delPOs: del ? [...del.pos].filter(keepPo) : null,
+      detPOs: det ? new Set([...det.pos].filter(keepPo)) : null,
+    };
+  }
   function conflicts() {
+    if (upNew()) return [];
     const det = state.parsedDet && state.parsedDet.pos, del = state.parsedDel && state.parsedDel.pos;
     const out = [];
     state.manual.forEach((m, po) => {
@@ -2657,6 +2671,8 @@
 
   function renderConflicts() {
     renderDelWarn();
+    renderNewPo();
+    renderDiff();
     const list = conflicts();
     const box = $('conflictBox');
     [...state.choices.keys()].forEach((po) => { if (!list.some((c) => c.po === po)) state.choices.delete(po); });
@@ -2688,11 +2704,78 @@
     renderConflicts();
   });
 
+  $('upMode').addEventListener('change', (e) => {
+    if (e.target.name !== 'upMode') return;
+    state.upMode = e.target.value;
+    $('sendResult').textContent = ''; $('sendResult').className = 'send-result';
+    renderConflicts();
+  });
+
+  // Daftar PO baru (belum ada di website) yang ada di file
+  function renderNewPo() {
+    const box = $('newPoBox'), det = state.parsedDet, del = state.parsedDel;
+    if (!det && !del) { box.hidden = true; box.innerHTML = ''; return; }
+    const known = state.knownPOs, by = new Map();
+    const get = (po) => { if (!by.has(po)) by.set(po, { po, date: '', sup: '', codes: new Set(), qty: 0, uoms: new Set(), sched: 0, first: '' }); return by.get(po); };
+    if (det) det.rows.forEach((r) => { if (known.has(r[0])) return; const o = get(r[0]); o.date = o.date || r[1]; o.sup = o.sup || r[2]; o.codes.add(r[3]); o.qty += Number(r[5]) || 0; if (r[6]) o.uoms.add(r[6]); });
+    if (del) {
+      del.pos.forEach((po) => { if (!known.has(po)) get(po); });
+      del.rows.forEach((r) => { if (known.has(r[0])) return; const o = get(r[0]); o.sched++; if (!det) o.codes.add(r[1]); if (r[6] && (!o.first || r[6] < o.first)) o.first = r[6]; });
+    }
+    const list = [...by.values()].sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.po.localeCompare(b.po));
+    const allPo = new Set([...(det ? det.pos : []), ...(del ? del.pos : [])]);
+    const lama = allPo.size - list.length;
+    box.hidden = false;
+    const head = upNew()
+      ? `<h4>${nf.format(list.length)} PO baru akan dikirim · ${nf.format(lama)} PO sudah ada dilewati</h4><p class="hint">Mode Hanya PO baru: PO yang sudah ada di website (termasuk yang pernah diedit manual atau di-cancel lewat website) tidak dikirim.</p>`
+      : `<h4>${nf.format(list.length)} PO baru · ${nf.format(lama)} PO sudah ada ikut diperbarui</h4>`;
+    if (!list.length) { box.innerHTML = head + '<p>Tidak ada PO baru di file ini.</p>'; return; }
+    box.innerHTML = head + `<div class="newpo-wrap"><table class="newpo-tbl"><thead><tr><th>No PO</th><th>Tgl PO</th><th>Supplier</th><th class="num">Material</th><th class="num">Total qty</th><th class="num">Jadwal</th><th>Jadwal pertama</th></tr></thead><tbody>${
+      list.map((o) => `<tr><td><b>${esc(o.po)}</b></td><td>${o.date ? esc(fmtDate(o.date)) : '–'}</td><td>${esc(o.sup || '–')}</td><td class="num">${nf.format(o.codes.size)}</td><td class="num">${det ? nf.format(o.qty) + (o.uoms.size === 1 ? ' ' + esc([...o.uoms][0]) : '') : '–'}</td><td class="num">${del ? nf.format(o.sched) : '–'}</td><td>${o.first ? esc(fmtDate(o.first)) : '–'}</td></tr>`).join('')
+    }</tbody></table></div>`;
+  }
+
+  // PO lama di file yang datanya berbeda dengan website (info saja, tidak dikirim di mode Hanya PO baru)
+  function renderDiff() {
+    const box = $('diffBox'), det = state.parsedDet, del = state.parsedDel;
+    if ((!det && !del) || !state.raw) { box.hidden = true; box.innerHTML = ''; return; }
+    const known = state.knownPOs, W = new Map(), O = new Map();
+    const rec = (M, k, name) => { if (!M.has(k)) M.set(k, { qty: 0, hasQ: false, sch: [], rec: 0, hasS: false, name: '' }); const o = M.get(k); if (name && !o.name) o.name = name; return o; };
+    const inDet = det ? det.pos : new Set(), inDel = del ? del.pos : new Set();
+    (state.raw.lines || []).forEach((l) => { if (!known.has(l[0]) || !inDet.has(l[0])) return; const o = rec(W, l[0] + '|' + l[3], l[4]); o.qty += Number(l[5]) || 0; o.hasQ = true; });
+    (state.raw.schedules || []).forEach((x) => { if (!inDel.has(x[0])) return; const o = rec(W, x[0] + '|' + x[1], x[2]); o.sch.push([normDate(x[6]), Number(x[4]) || 0]); o.rec += Number(x[5]) || 0; o.hasS = true; });
+    if (det) det.rows.forEach((r) => { if (!known.has(r[0])) return; const o = rec(O, r[0] + '|' + r[3], r[4]); o.qty += Number(r[5]) || 0; o.hasQ = true; });
+    if (del) del.rows.forEach((r) => { if (!known.has(r[0])) return; const o = rec(O, r[0] + '|' + r[1], r[2]); o.sch.push([r[6], Number(r[4]) || 0]); o.rec += Number(r[5]) || 0; o.hasS = true; });
+    const fq = (v) => nf.format(Math.round(v * 1000) / 1000);
+    const fs = (a) => a.length ? a.slice().sort((p, q) => (p[0] || '').localeCompare(q[0] || '')).map((x) => `${x[0] ? fmtDate(x[0]) : 'tanpa tgl'}: ${fq(x[1])}`).join('; ') : '–';
+    const out = [];
+    new Set([...W.keys(), ...O.keys()]).forEach((k) => {
+      const w = W.get(k) || rec(new Map(), k), o = O.get(k) || rec(new Map(), k);
+      const [po, code] = k.split('|'), diffs = [];
+      if (det && inDet.has(po) && Math.abs(w.qty - o.qty) > 0.0005) diffs.push(['Qty order', fq(w.qty), fq(o.qty)]);
+      if (del && inDel.has(po)) {
+        if (fs(w.sch) !== fs(o.sch)) diffs.push(['Jadwal', fs(w.sch), fs(o.sch)]);
+        if (Math.abs(w.rec - o.rec) > 0.0005) diffs.push(['Diterima', fq(w.rec), fq(o.rec)]);
+      }
+      if (diffs.length) out.push({ po, code, name: w.name || o.name, diffs });
+    });
+    if (!out.length) { box.hidden = true; box.innerHTML = ''; return; }
+    out.sort((a, b) => a.po.localeCompare(b.po) || a.code.localeCompare(b.code));
+    const nPo = new Set(out.map((x) => x.po)).size, MAX = 300;
+    box.hidden = false;
+    box.innerHTML = `<summary>${nf.format(nPo)} PO lama di file berbeda dengan website (${nf.format(out.length)} material) — info saja</summary>
+      <p class="hint">${upNew() ? 'Mode Hanya PO baru: perbedaan ini <b>tidak dikirim</b>. Bila memang ada revisi dari Odoo, ubah manual di Monitoring PO atau upload dengan mode Semua PO.' : 'Mode Semua PO: data website untuk PO ini akan diganti dengan data Odoo (kecuali yang dipilih "Pertahankan edit").'} Perbedaan bisa juga berasal dari edit manual / konfirmasi kedatangan di website.</p>
+      <div class="diff-wrap"><table class="diff-tbl"><thead><tr><th>No PO</th><th>Material</th><th>Beda</th><th>Website</th><th>Odoo (file)</th></tr></thead><tbody>${
+        out.slice(0, MAX).map((x) => x.diffs.map((d, i) => `<tr>${i ? '<td></td><td></td>' : `<td><b>${esc(x.po)}</b></td><td>[${esc(x.code)}] ${esc(x.name || '')}</td>`}<td>${d[0]}</td><td class="old">${esc(d[1])}</td><td class="new">${esc(d[2])}</td></tr>`).join('')).join('')
+      }</tbody></table></div>${out.length > MAX ? `<p class="hint">…dan ${nf.format(out.length - MAX)} material lainnya.</p>` : ''}`;
+  }
+
   function updateSendState() {
     const hasFile = !!(state.parsedDet || state.parsedDel);
     const undecided = conflicts().filter((c) => !state.choices.has(c.po)).length;
-    $('btnSend').disabled = !hasFile || undecided > 0;
-    $('btnSend').title = undecided ? `Pilih dulu data untuk ${undecided} PO yang pernah diedit manual` : '';
+    const U = upRows(), nothing = hasFile && upNew() && !(U.det && U.det.length) && !(U.delPOs && U.delPOs.length);
+    $('btnSend').disabled = !hasFile || undecided > 0 || nothing;
+    $('btnSend').title = undecided ? `Pilih dulu data untuk ${undecided} PO yang pernah diedit manual` : nothing ? 'Tidak ada PO baru di file (mode Hanya PO baru)' : '';
   }
 
   /* ---------- Upload: baca file Odoo ---------- */
@@ -2834,17 +2917,19 @@
       if (c.parts.includes('sched')) keepSched.add(c.po);
     });
     const body = { pin, keptPOs: [...new Set([...keepLines, ...keepSched])] };
+    const U = upRows(), onlyNew = upNew();
     if (state.parsedDet) {
-      body.lines = state.parsedDet.rows.filter((r) => !keepLines.has(r[0]));
-      body.detName = state.parsedDet.fileName;
+      body.lines = U.det.filter((r) => !keepLines.has(r[0]));
+      body.detName = state.parsedDet.fileName + (onlyNew ? ' (hanya PO baru)' : '');
     }
     if (state.parsedDel) {
-      body.schedules = state.parsedDel.rows.filter((r) => !keepSched.has(r[0]));
-      body.delPOs = [...state.parsedDel.pos].filter((p) => !keepSched.has(p));
-      body.delName = state.parsedDel.fileName;
+      body.schedules = U.del.filter((r) => !keepSched.has(r[0]));
+      body.delPOs = U.delPOs.filter((p) => !keepSched.has(p));
+      body.delName = state.parsedDel.fileName + (onlyNew ? ' (hanya PO baru)' : '');
     }
+    const sentPOs = [...new Set([...(body.lines || []).map((r) => r[0]), ...(body.delPOs || [])])].filter((p) => !state.knownPOs.has(p)).sort();
     if (!(body.lines && body.lines.length) && !(body.delPOs && body.delPOs.length)) {
-      out.className = 'send-result err'; out.textContent = 'Tidak ada data yang dikirim: semua PO di file dipilih "Pertahankan edit".'; return;
+      out.className = 'send-result err'; out.textContent = onlyNew ? 'Tidak ada PO baru di file ini — tidak ada yang dikirim.' : 'Tidak ada data yang dikirim: semua PO di file dipilih "Pertahankan edit".'; return;
     }
 
     $('btnSend').disabled = true;
@@ -2857,6 +2942,8 @@
       if (r.lines) li.push(`PO-DET: ${nf.format(r.lines.rows)} baris masuk (${nf.format(r.lines.poBaru)} PO baru, ${nf.format(r.lines.poDiperbarui)} PO diperbarui).`);
       if (r.schedules) li.push(`PO-DEL: ${nf.format(r.schedules.rows)} jadwal masuk untuk ${nf.format(r.schedules.poDiganti)} PO.`);
       if (body.keptPOs.length) li.push(`Edit manual dipertahankan untuk ${nf.format(body.keptPOs.length)} PO: ${body.keptPOs.join(', ')}.`);
+      if (onlyNew) li.push(`Mode Hanya PO baru: PO yang sudah ada di website tidak disentuh.`);
+      if (sentPOs.length) li.push(`PO baru masuk (${nf.format(sentPOs.length)}): ${sentPOs.join(', ')}.`);
       out.className = 'send-result ok';
       out.innerHTML = `Terkirim ke Google Sheet pada ${esc(data.time)}.<ul>${li.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
       ['fileDet', 'fileDel'].forEach((id) => { $(id).value = ''; });

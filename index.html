@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=c268478d">
+<link rel="stylesheet" href="style.css?v=256c3342">
 </head>
 <body>
 <div class="shell">
@@ -904,7 +904,7 @@
       <section id="view-po-update" class="view" hidden>
         <div class="update-card">
           <h2>Perbarui data PO dari Odoo</h2>
-          <p class="lead">Upload file export Odoo apa adanya. PO yang ada di file akan diperbarui, PO baru ditambahkan, dan PO lama yang tidak ada di file tetap disimpan.</p>
+          <p class="lead">Upload file export Odoo apa adanya. Pilih mode update: <b>Hanya PO baru</b> (bawaan) hanya menambahkan No PO yang belum ada di website, PO lama tidak disentuh; <b>Semua PO</b> ikut memperbarui PO yang sudah ada. PO lama yang tidak ada di file tetap disimpan.</p>
 
           <ol class="steps">
             <li>
@@ -936,8 +936,15 @@
                 <h3>Masukkan PIN dan kirim</h3>
                 <p>Boleh mengirim salah satu file saja. Data di Google Sheet langsung berubah setelah tombol ditekan.</p>
               </div>
+              <div class="up-mode" id="upMode" role="radiogroup" aria-label="Mode update">
+                <span class="up-mode-l">Mode update</span>
+                <label><input type="radio" name="upMode" value="new" checked> <b>Hanya PO baru</b> <span class="hint">· No PO yang belum ada di website; PO lama &amp; edit manual tidak disentuh</span></label>
+                <label><input type="radio" name="upMode" value="all"> <b>Semua PO</b> <span class="hint">· PO lama ikut diperbarui dari file (pilih per PO bila pernah diedit manual)</span></label>
+              </div>
+              <div class="newpo-box" id="newPoBox" hidden></div>
               <div class="warn-box" id="delWarn" hidden></div>
               <div class="conflict-box" id="conflictBox" hidden></div>
+              <details class="diff-box" id="diffBox" hidden></details>
               <div class="send-row">
                 <label class="field">
                   <span>PIN upload</span>
@@ -1490,7 +1497,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js?v=f92bdaf2"></script>
-<script src="app.js?v=45db2435"></script>
+<script src="app.js?v=f449c712"></script>
 <script src="csl.js?v=f39bb9ac"></script>
 <script src="help.js?v=90393986"></script>
 <script src="tasks.js?v=4755b43f"></script>

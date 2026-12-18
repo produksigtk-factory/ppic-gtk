@@ -416,6 +416,23 @@ tr.detail > td { background: #f6f8f7; padding: 0; }
 .choice { display: flex; gap: 14px; flex-wrap: wrap; }
 .choice label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-weight: 500; }
 
+/* ---------- Mode update PO ---------- */
+.up-mode { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line, #dde3e8); border-radius: var(--radius-sm); background: #f7faf8; }
+.up-mode-l { font-weight: 700; font-size: 13px; }
+.up-mode label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.newpo-box { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius-sm); background: #eef6f1; border: 1px solid #cfe3d6; }
+.newpo-box h4 { margin: 0 0 6px; font-size: 14px; }
+.newpo-box p { margin: 0 0 8px; }
+.newpo-tbl, .diff-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.newpo-tbl th, .newpo-tbl td, .diff-tbl th, .diff-tbl td { padding: 4px 8px; border-top: 1px solid #dbe7df; text-align: left; vertical-align: top; }
+.newpo-tbl td.num, .newpo-tbl th.num { text-align: right; }
+.newpo-wrap, .diff-wrap { max-height: 300px; overflow: auto; }
+.diff-box { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: #f6f7f9; border: 1px solid #dde3e8; }
+.diff-box summary { cursor: pointer; font-weight: 600; }
+.diff-box > p { margin: 8px 0; }
+.diff-tbl .old { color: var(--muted); }
+.diff-tbl .new { color: var(--brand-dark); font-weight: 600; }
+
 /* ---------- Riwayat edit ---------- */
 .log-wrap { margin-top: 14px; }
 .log-table { min-width: 860px; }
