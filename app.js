@@ -2742,7 +2742,7 @@
     const known = state.knownPOs, W = new Map(), O = new Map();
     const rec = (M, k, name) => { if (!M.has(k)) M.set(k, { qty: 0, hasQ: false, sch: [], rec: 0, hasS: false, name: '' }); const o = M.get(k); if (name && !o.name) o.name = name; return o; };
     const inDet = det ? det.pos : new Set(), inDel = del ? del.pos : new Set();
-    (state.raw.lines || []).forEach((l) => { if (!known.has(l[0]) || !inDet.has(l[0])) return; const o = rec(W, l[0] + '|' + l[3], l[4]); o.qty += Number(l[5]) || 0; o.hasQ = true; });
+    (state.raw.lines || []).forEach((l) => { if (!known.has(l[0]) || !inDet.has(l[0])) return; const o = rec(W, l[0] + '|' + l[3], l[4]); o.qty += Number(l[6]) || 0; o.hasQ = true; });
     (state.raw.schedules || []).forEach((x) => { if (!inDel.has(x[0])) return; const o = rec(W, x[0] + '|' + x[1], x[2]); o.sch.push([normDate(x[6]), Number(x[4]) || 0]); o.rec += Number(x[5]) || 0; o.hasS = true; });
     if (det) det.rows.forEach((r) => { if (!known.has(r[0])) return; const o = rec(O, r[0] + '|' + r[3], r[4]); o.qty += Number(r[5]) || 0; o.hasQ = true; });
     if (del) del.rows.forEach((r) => { if (!known.has(r[0])) return; const o = rec(O, r[0] + '|' + r[1], r[2]); o.sch.push([r[6], Number(r[4]) || 0]); o.rec += Number(r[5]) || 0; o.hasS = true; });
